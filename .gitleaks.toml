@@ -36,6 +36,29 @@ regex = '''(?:AUTH_SECRET|CORE_SECRET|CRON_SECRET|TEST_AUTH_SECRET|BOT_TEST_SECR
 secretGroup = 1
 tags = ["cfg", "secret"]
 
+# A FoundryVTT license key is the owner's, and never belongs in a repo (owner, 2026-12-02): one sat in a public repo's docs
+# for a year. GitHub's own scanner does not know the format. No path is exempt, docs and tests included: a sample key says
+# it is one, with a group below. license.json holds the key without its dashes.
+[[rules]]
+id = "foundry-license-key"
+description = "FoundryVTT license key"
+regex = '''\b([A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})\b'''
+secretGroup = 1
+tags = ["foundry", "license"]
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''TEST|FAKE|ABCD|1234|E2E[0-9]|XXXX|0000|AAAA|GGGG''']
+
+[[rules]]
+id = "foundry-license-key-bare"
+description = "FoundryVTT license key, without its dashes"
+regex = '''(?:[Ll]icen[cs]e|LICEN[CS]E)[\w"'. -]{0,20}[:=]\s*["']([A-Z0-9]{24})["']'''
+secretGroup = 1
+tags = ["foundry", "license"]
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''TEST|FAKE|ABCD|1234|E2E[0-9]|XXXX|0000|AAAA|GGGG''']
+
 # ── Allowlist ─────────────────────────────────────────────────────────────────
 
 # Each entry is OR'd: a finding matching ANY entry is dropped. Inside an entry,
@@ -74,7 +97,5 @@ regexes = [
   # Example/documentation strings that look like tokens
   '''YOUR_API_KEY''',
   '''Bearer YOUR_''',
-  # License key format strings used in test fixtures
-  '''[A-Z]{4}-[0-9]{4}-[A-Z]{4}-[0-9]{4}''',
 ]
 
