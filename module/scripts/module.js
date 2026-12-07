@@ -15,6 +15,7 @@
  *     platform reads who sent it from the sign-in it already checks on every request,
  *     so the request carries nothing (cs#543).
  *   - In a GM's tab, removal of the credentials older versions stored
+ *   - Notes about the player's platform character from this session's launch (views/character-notes.js)
  *
  * The module ships no platform client at all. Live seats are the service-GM's: its
  * container (agent/driver.mjs) calls core itself and only creates the User in the page.
@@ -27,6 +28,7 @@
 import { FilePickerCompat } from './utils/file-picker-compat.js'
 import { tabTurn } from './services/tab-lock.js'
 import { mountLoadingOverlay, unmountLoadingOverlay } from './views/loading-overlay.js'
+import { registerCharacterNotes, showCharacterNotes } from './views/character-notes.js'
 
 // Cover the cold-load black screen as early as possible. This esmodule
 // evaluates before `init` fires, while Foundry is still streaming world data +
@@ -115,6 +117,7 @@ function startGmBeacon() {
 
 Hooks.once('init', () => {
   console.log(`CFG Core | Initializing v${MODULE_VERSION()}`)
+  registerCharacterNotes(MODULE_ID)
 })
 
 Hooks.once('ready', async () => {
@@ -137,6 +140,7 @@ Hooks.once('ready', async () => {
   }
 
   startGmBeacon()
+  showCharacterNotes(MODULE_ID)
 
   console.log('CFG Core | Ready')
 })
