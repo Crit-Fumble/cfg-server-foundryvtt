@@ -1,5 +1,5 @@
 /**
- * Playwright globalTeardown — runs once after all integration tests.
+ * Playwright globalTeardown — runs once after all e2e tests.
  * Currently a no-op; extend here for test data cleanup if needed.
  */
 export default async function globalTeardown() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Provision the world-centric Core fixtures the self-hosted integration specs
+ * Provision the world-centric Core fixtures the self-hosted e2e specs
  * need (a cfk_ API key + standalone/single/multi installation+campaign links),
  * and write them into tests/.env.test.
  *

@@ -5,7 +5,7 @@
 // secret ending in '=' padding, and a rule whose first capture group is the KEY
 // NAME makes --redact print the value. These tests pin the semantics a regex
 // reading of the TOML cannot show: what each allowlist entry is tested against.
-// Same test as cfg-core-dev-tools (dev/scripts/gitleaks-config.test.mjs).
+// Same test as cfg-core-dev-tools (tests/repo/gitleaks-config.test.mjs).
 //
 // Skips (loudly) where gitleaks is absent. CI's gitleaks-config job installs it
 // (test.yml), and pre-push runs this file.
@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
-const CONFIG = fileURLToPath(new URL('./.gitleaks.toml', import.meta.url))
+const CONFIG = fileURLToPath(new URL('../../.gitleaks.toml', import.meta.url))
 const HAVE_GITLEAKS = spawnSync('gitleaks', ['version']).status === 0
 const skip = HAVE_GITLEAKS ? false : 'gitleaks is not on PATH, so .gitleaks.toml is UNTESTED here (brew install gitleaks)'
 

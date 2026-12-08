@@ -13,8 +13,8 @@ import { SERVICE_GM } from './helpers/service-gm'
 const PORT = process.env.E2E_FOUNDRY_PORT ?? '30001'
 const BASE = `http://localhost:${PORT}`
 const WORLD = process.env.FOUNDRY_WORLD ?? 'test-world'
-// run.sh runs playwright from the repo root, so the data dir is e2e/.e2e-data.
-const E2E_DATA = join(process.cwd(), 'e2e', '.e2e-data')
+// run.sh runs playwright from the repo root, so the data dir is tests/e2e/.e2e-data.
+const E2E_DATA = join(process.cwd(), 'tests', 'e2e', '.e2e-data')
 
 export default async function globalSetup(): Promise<void> {
   await seedFoundryUser(resolveUsersDir(E2E_DATA, WORLD), { ...SERVICE_GM })

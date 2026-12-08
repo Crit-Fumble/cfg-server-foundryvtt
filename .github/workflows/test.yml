@@ -8,7 +8,7 @@ name: test
 # carries what cfg-core-server depends on — no license, no secrets. It does NOT
 # prove Foundry works: the license host-binding, admin.txt authenticating, the
 # /join /setup surface and the world's LevelDB unlock need a licensed Foundry and
-# live in e2e/, which runs locally and is deliberately not in CI. A green here is
+# live in tests/e2e/, which runs locally and is deliberately not in CI. A green here is
 # not a working game server.
 
 on:

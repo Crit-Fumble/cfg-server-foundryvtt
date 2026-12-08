@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { SERVICE_GM } from '../helpers/service-gm'
-import { joinWorldAsUser } from '../helpers/foundry-admin'
+import { SERVICE_GM } from './helpers/service-gm'
+import { joinWorldAsUser } from './helpers/foundry-admin'
 
 /**
  * In-repo rung 2: a headless browser session authenticated as the platform

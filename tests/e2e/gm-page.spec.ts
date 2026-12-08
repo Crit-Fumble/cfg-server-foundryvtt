@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { SERVICE_GM } from '../helpers/service-gm'
-import { joinWorldAsUser } from '../helpers/foundry-admin'
+import { SERVICE_GM } from './helpers/service-gm'
+import { joinWorldAsUser } from './helpers/foundry-admin'
 
 /**
  * A GM's page holds no platform credential and calls no platform API (cs#543). What the

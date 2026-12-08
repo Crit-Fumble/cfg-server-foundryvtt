@@ -1,5 +1,5 @@
 /**
- * Playwright globalSetup — runs once before all integration tests.
+ * Playwright globalSetup — runs once before all e2e tests.
  *
  * 1. Waits for FoundryVTT to be ready (polls /api/status)
  * 2. Logs into Foundry as GM via headless Playwright browser

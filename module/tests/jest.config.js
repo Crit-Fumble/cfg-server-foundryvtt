@@ -2,7 +2,7 @@
  * Jest configuration for crit-fumble-core module
  * Uses ES modules with experimental VM modules support
  *
- * Jest unit tests run with `npm test`; the Playwright integration specs against a real Foundry run with
+ * Jest unit tests run with `npm test`; the Playwright e2e specs against a real Foundry run with
  * `npm run test:foundry:all` (tests/README.md).
  */
 export default {

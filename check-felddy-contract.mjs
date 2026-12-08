@@ -60,7 +60,7 @@
  * NO LICENSE is involved, so none of this is proven: license host-binding
  * (`license.json.signature`), admin.txt AUTHENTICATING against /auth, the
  * /join /setup surface, the world's LevelDB actually unlocking on shutdown, or the
- * /data runtime tree. Those need a licensed Foundry and live in e2e/, which is
+ * /data runtime tree. Those need a licensed Foundry and live in tests/e2e/, which is
  * deliberately not in CI. A green means: the committed Dockerfile still produces an
  * additive superset of the base it names, carrying the values cfg-core-server
  * depends on at launch. It does not mean Foundry works.
@@ -304,7 +304,7 @@ function main() {
     process.exit(1)
   }
   console.log('\n✓ felddy contract holds — additive superset of the pinned base, and the values core-server depends on are intact.')
-  console.log('  ⚠️  NOT proven here (needs a licensed Foundry, lives in e2e/): license host-binding,')
+  console.log('  ⚠️  NOT proven here (needs a licensed Foundry, lives in tests/e2e/): license host-binding,')
   console.log('      admin.txt authenticating, the LevelDB unlock on shutdown, the /join /setup surface.')
 }
 

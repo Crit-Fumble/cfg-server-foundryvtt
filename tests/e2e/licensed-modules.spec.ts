@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { SERVICE_GM } from '../helpers/service-gm'
-import { joinWorldAsUser } from '../helpers/foundry-admin'
+import { SERVICE_GM } from './helpers/service-gm'
+import { joinWorldAsUser } from './helpers/foundry-admin'
 
 /**
  * Licensed 5e content compatibility — the premium modules seeded from the
@@ -12,7 +12,7 @@ import { joinWorldAsUser } from '../helpers/foundry-admin'
  *
  * ⛔ The content itself NEVER enters this repo — every path involved is
  * gitignored, and this spec names no product. The ids under test come from
- * E2E_LICENSED_MODULES (e2e/.env), so each machine verifies exactly the
+ * E2E_LICENSED_MODULES (tests/e2e/.env), so each machine verifies exactly the
  * licensed content its fixture install owns. Unset, the spec SKIPS: that run
  * proves nothing about licensed content (UNVERIFIED, not green).
  *

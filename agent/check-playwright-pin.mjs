@@ -7,7 +7,7 @@
  *
  * `agent/Dockerfile` states the invariant in prose:
  *
- *   > The pin tracks the root package-lock.json, because e2e/tests/driver.spec.ts
+ *   > The pin tracks the root package-lock.json, because tests/e2e/driver.spec.ts
  *   > runs driver.mjs from the HOST — so the root lock is the Playwright that has
  *   > actually driven Foundry.
  *   > ⚠️ Bump BOTH together, and re-run `npm run e2e`; they are one decision.
@@ -99,7 +99,7 @@ export function comparePins({ agentSpec, agentLock, rootLock }) {
           `    agent/package-lock.json   ${agentLock}\n` +
           `    package-lock.json (root)  ${rootLock}\n` +
           '  agent/Dockerfile requires these to move together: the root lock is the\n' +
-          '  Playwright that e2e/tests/driver.spec.ts actually runs on the HOST, and the\n' +
+          '  Playwright that tests/e2e/driver.spec.ts actually runs on the HOST, and the\n' +
           '  agent pair is what ships inside cfg-foundry-service-gm — which the launcher\n' +
           '  pulls with imagePull: always on EVERY user container launch.\n' +
           '  Bump all three, then re-run `npm run e2e`. They are one decision.',

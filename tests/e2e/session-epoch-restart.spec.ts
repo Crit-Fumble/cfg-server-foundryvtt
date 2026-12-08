@@ -4,8 +4,8 @@ import { execSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { launchWorld, waitForWorldActive } from '../helpers/foundry-admin'
-import { SERVICE_GM } from '../helpers/service-gm'
+import { launchWorld, waitForWorldActive } from './helpers/foundry-admin'
+import { SERVICE_GM } from './helpers/service-gm'
 
 /**
  * REAL-Foundry proof for cfg-core-server's epoch-keyed player-session cache.
@@ -30,7 +30,7 @@ import { SERVICE_GM } from '../helpers/service-gm'
  * Foundry is up + the test-world is active + the service-GM doc is seeded, and
  * cfg-core-server's `dist` is built (the real code we import). NODE_ENV=test so
  * the transitively-imported serverConfig warns instead of throwing on absent app
- * env. Run: `bash e2e/run.sh session-epoch-restart`.
+ * env. Run: `bash tests/e2e/run.sh session-epoch-restart`.
  */
 
 const CONTAINER = process.env.E2E_FOUNDRY_CONTAINER ?? 'cfg-server-foundryvtt-e2e'
@@ -40,7 +40,7 @@ const CONTAINER = process.env.E2E_FOUNDRY_CONTAINER ?? 'cfg-server-foundryvtt-e2
  * clears it.
  */
 const LOCK_DIR =
-  process.env.E2E_FOUNDRY_LOCK ?? resolve(process.cwd(), 'e2e/.e2e-data/Config/options.json.lock')
+  process.env.E2E_FOUNDRY_LOCK ?? resolve(process.cwd(), 'tests/e2e/.e2e-data/Config/options.json.lock')
 const WORLD = process.env.FOUNDRY_WORLD ?? 'test-world'
 const PORT = process.env.E2E_FOUNDRY_PORT ?? '30001'
 const BASE = `http://localhost:${PORT}`

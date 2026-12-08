@@ -4,7 +4,8 @@ This is CFG's **server-side wrapper image** for FoundryVTT hosting — a strict
 *additive* superset of the upstream `felddy/foundryvtt` image (see the README's
 "Design" section) — plus the **CFG Server Manager** Foundry module under
 `module/` (see the README's module section). There is no long-running
-`npm run dev`.
+`npm run dev`. [`docs/layout.md`](docs/layout.md) says where each kind of file
+and test lives.
 
 ## What you need
 
@@ -35,13 +36,13 @@ CI-only because it pulls the pinned felddy base plus the static-ffmpeg source
 for the declared `COPY --from`. ⚠️ A green proves the image is an additive
 superset carrying what cfg-core-server depends on. It does **not** prove Foundry
 works — the licensed half (host-binding, `admin.txt` authenticating, the LevelDB
-unlock, the `FOUNDRY_*` → `Config/options.json` mapping) lives in `e2e/` and is
+unlock, the `FOUNDRY_*` → `Config/options.json` mapping) lives in `tests/e2e/` and is
 deliberately not in CI: a Foundry zip on a CI runner is an EULA question, and
 license activations are a limited resource. Nothing exercises the route prefix
 either: cfg-core-server launches every hosted Foundry with `FOUNDRY_ROUTE_PREFIX`,
-but `e2e/compose.yml` sets none and the specs pass `routePrefix: ''`, so a felddy
+but `tests/e2e/compose.yml` sets none and the specs pass `routePrefix: ''`, so a felddy
 bump that breaks `check_health.sh`'s route-prefixed request passes both CI and
-`e2e/`.
+`tests/e2e/`.
 
 Keep every
 change **additive and reversible** — the README's "Design" section is the
@@ -52,17 +53,17 @@ contract; a wrapper that diverges from felddy's env/volume contract is a bug.
 The e2e environment brings up the wrapper in Docker and drives it with Playwright.
 
 ```bash
-cp e2e/.env.example e2e/.env    # e2e config (Foundry credentials, etc.)
-npm run e2e                     # bash e2e/run.sh — full up → test → down
-npm run e2e:up                  # bring the compose stack up (--wait)
-npm run e2e:logs                # follow logs
-npm run e2e:down                # tear down (-v)
+cp tests/e2e/.env.example tests/e2e/.env    # e2e config (Foundry credentials, etc.)
+npm run e2e                                 # bash tests/e2e/run.sh — full up → test → down
+npm run e2e:up                              # bring the compose stack up (--wait)
+npm run e2e:logs                            # follow logs
+npm run e2e:down                            # tear down (-v)
 ```
 
-`e2e/run.sh` seeds the test world, dnd5e and the dev install's signed, host-bound
+`tests/e2e/run.sh` seeds the test world, dnd5e and the dev install's signed, host-bound
 license once from a provisioned Foundry install (`FOUNDRY_WORLD_SRC`, else the
 `.dev-state` storage roots) and serves Foundry on host port `E2E_FOUNDRY_PORT`
-(default 30001). See `e2e/run.sh` for the flow.
+(default 30001). See `tests/e2e/run.sh` for the flow.
 
 ## The Server Manager module (`module/`)
 
@@ -72,7 +73,7 @@ private — and its own suites, run as `module/tests/README.md` says.
 ⚠️ `npm run build:zip`, and so every release's `module.zip`, packs only
 `module.json` plus `scripts/` (`PACK_DIRS` in
 `module/build-zip.js`). The dev stack (core-server copies the whole
-`module/` directory) and the integration harness (bind-mounts `module/`) load
+`module/` directory) and the module's e2e harness (bind-mounts `module/`) load
 everything, so a file in any other directory, such as `templates/*.hbs`, works
 locally and passes CI but is missing in production. Add any new runtime
 directory to `PACK_DIRS`.

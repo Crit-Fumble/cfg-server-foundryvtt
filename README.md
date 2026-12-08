@@ -30,7 +30,7 @@ cd module
 npm ci               # tokenless — zero @crit-fumble deps
 npm test              # jest unit suite
 npm run build:zip     # dist/module.json + dist/module.zip (+ versioned zip)
-npm run test:foundry:up && npm run test:foundry   # integration (licensed Foundry)
+npm run test:foundry:up && npm run test:foundry   # e2e (licensed Foundry)
 ```
 
 **Support:** report bugs and ask questions in
@@ -82,7 +82,7 @@ The guards, and it is worth knowing what each does **not** cover:
 |---|---|---|
 | `npm ci` in `agent/Dockerfile` | `agent/package.json` ↔ `agent/package-lock.json` | the root lock |
 | `npm run test:agent` (CI) | all three Playwright pins agree, and the agent pin is exact | whether the built image actually runs |
-| `e2e/tests/driver.spec.ts` | the driver SOURCE drains a real world | runs on the HOST — not the image |
+| `tests/e2e/driver.spec.ts` | the driver SOURCE drains a real world | runs on the HOST — not the image |
 
 ⚠️ **No test boots the published image.**
 

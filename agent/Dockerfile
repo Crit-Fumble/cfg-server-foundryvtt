@@ -38,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #
 # So: an EXACT version + a committed package-lock.json + `npm ci` (which fails,
 # rather than silently resolving, if the two disagree). The pin tracks the root
-# package-lock.json, because e2e/tests/driver.spec.ts runs driver.mjs from the
+# package-lock.json, because tests/e2e/driver.spec.ts runs driver.mjs from the
 # HOST — so the root lock is the Playwright that has actually driven Foundry.
 # ⚠️ Bump BOTH together, and re-run `npm run e2e`; they are one decision.
 WORKDIR /app

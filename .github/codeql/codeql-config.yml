@@ -3,5 +3,5 @@ name: cfg-server-foundryvtt CodeQL config
 
 paths-ignore:
   - 'module/tests/**'
-  - 'e2e/**'
+  - 'tests/**'
   - '**/*.test.*'

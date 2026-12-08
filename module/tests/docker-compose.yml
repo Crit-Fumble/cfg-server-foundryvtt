@@ -1,13 +1,13 @@
 ##
-## Foundry VTT — Integration Test Stack
+## Foundry VTT — e2e Test Stack
 ##
-## Runs a FoundryVTT v14 container for plugin integration tests.
+## Runs a FoundryVTT v14 container for the module's e2e tests.
 ## The plugin source is bind-mounted read-only so tests always run against
 ## the current working tree without a separate build step.
 ##
 ## Usage (via npm scripts, which also stage the world + sign the EULA):
 ##   npm run test:foundry:up      # stage world copy, start container, launch world
-##   npm run test:foundry         # run the Playwright integration specs
+##   npm run test:foundry         # run the Playwright e2e specs
 ##   npm run test:foundry:down    # stop container, drop the runtime world copy
 ##
 ## The test world template (fixtures/worlds/cfg-test-world/) is copied to
@@ -21,7 +21,7 @@ services:
   foundry:
     # ⛔ THE SAME DIGEST THE WRAPPER'S Dockerfile PINS — not the rolling `:14`.
     # felddy rolls that tag, so a floating harness base drifts apart from the image
-    # we actually ship, silently, and the integration suite goes green against a
+    # we actually ship, silently, and the e2e suite goes green against a
     # base nobody ships. check-felddy-contract.mjs FAILS if this line and the
     # Dockerfile's FROM ever disagree, so bumping one without the other is loud.
     image: felddy/foundryvtt@sha256:e3bc0f6e4b23ab0c1fac4926441b85afd3834268ec62dc643435241891d44cb8

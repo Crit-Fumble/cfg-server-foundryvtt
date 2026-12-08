@@ -31,7 +31,7 @@ playwright/.cache/
 .env.local
 .env.*.local
 
-# Foundry integration tests — local secrets, GM auth state, Foundry runtime data,
+# Foundry e2e tests — local secrets, GM auth state, Foundry runtime data,
 # and scratch discovery scripts. Only the world.json template + compose are tracked.
 # The world is copied to .worlds-runtime/ at `test:foundry:up`; Foundry mutates
 # that copy (lastPlayed, data dirs) so the tracked template stays pristine.

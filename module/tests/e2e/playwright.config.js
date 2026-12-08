@@ -1,5 +1,5 @@
 /**
- * Playwright config for Foundry plugin integration tests.
+ * Playwright config for the module's e2e tests against a real Foundry.
  *
  * Runs against a local FoundryVTT container (port 30000).
  * Start the container first: npm run test:foundry:up (from package root)
@@ -8,7 +8,7 @@
  *
  * Projects:
  *   setup        — logs into Foundry as GM, enables the module, injects settings
- *   integration  — the world-centric specs under ./specs (depends on setup)
+ *   e2e          — the world-centric specs under ./specs (depends on setup)
  */
 
 import { defineConfig, devices } from '@playwright/test'
@@ -89,7 +89,7 @@ export default defineConfig({
       testMatch: 'auth.setup.js',
     },
     {
-      name: 'integration',
+      name: 'e2e',
       testDir: './specs',
       // `_*.spec.js` are headed human-review harnesses (setTimeout(0), hold the
       // browser open, no assertions) — they can't pass headless, so keep them out
@@ -105,5 +105,5 @@ export default defineConfig({
   globalSetup: './shared/globalSetup.js',
   globalTeardown: './shared/globalTeardown.js',
 
-  outputDir: '../test-results/integration',
+  outputDir: '../test-results/e2e',
 })

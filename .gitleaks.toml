@@ -67,7 +67,7 @@ regexes = ['''TEST|FAKE|ABCD|1234|E2E[0-9]|XXXX|0000|AAAA|GGGG''']
 # ⚠️ regexes are tested against regexTarget — the SECRET unless an entry says
 # otherwise. An anchored pattern like '=\s*$' therefore tests the captured
 # VALUE, not the line it sits on: with that target it silently passes every
-# base64 secret ending in '=' padding (the test is gitleaks-config.test.mjs).
+# base64 secret ending in '=' padding (the test is tests/repo/gitleaks-config.test.mjs).
 # Before adding a regex, ask what it is tested against.
 
 [[allowlists]]

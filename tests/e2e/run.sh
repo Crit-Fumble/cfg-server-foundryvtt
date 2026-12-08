@@ -5,9 +5,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 
-# Load e2e/.env into THIS shell (`set -a` = export, so compose interpolation
+# Load tests/e2e/.env into THIS shell (`set -a` = export, so compose interpolation
 # and the Playwright process both inherit it). It must load before ANY of the
 # resolution below — E2E_FOUNDRY_PORT, FOUNDRY_STORAGE_ROOTS, FOUNDRY_CACHE_DIR,
 # FOUNDRY_WORLD_SRC and E2E_LICENSED_MODULES are all documented as .env-settable,
@@ -15,7 +15,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 # override silently fall back to its default — exactly the quiet-wrong-resolution
 # failure the storage-root block below exists to prevent.
 if [ ! -f "$HERE/.env" ]; then
-  echo "✗ $HERE/.env missing — copy e2e/.env.example and set FOUNDRY_LICENSE_KEY" >&2
+  echo "✗ $HERE/.env missing — copy tests/e2e/.env.example and set FOUNDRY_LICENSE_KEY" >&2
   exit 1
 fi
 set -a; . "$HERE/.env"; set +a
@@ -43,7 +43,7 @@ STORAGE_ROOTS="${FOUNDRY_STORAGE_ROOTS:-$STATE_DIR/e2e_cfg_user_storage $STATE_D
 INSTALL_REL="users/d637ce7b-fdad-454c-bfcd-041a5a9c3dec/installations/cmpj7j1on0000lhlpas58x149/data"
 
 # Source Foundry release cache to seed an isolated writable copy from (so the dev
-# cache is never mutated). Override via FOUNDRY_CACHE_DIR in e2e/.env.
+# cache is never mutated). Override via FOUNDRY_CACHE_DIR in tests/e2e/.env.
 DEV_CACHE="${FOUNDRY_CACHE_DIR:-}"
 if [ -z "$DEV_CACHE" ]; then
   for _root in $STORAGE_ROOTS; do
@@ -58,7 +58,7 @@ fi
 # Seed the isolated, writable cache once (felddy writes CACHEDIR.TAG/backoff here).
 if [ ! -d "$HERE/.e2e-cache" ] || [ -z "$(ls -A "$HERE/.e2e-cache" 2>/dev/null)" ]; then
   if [ -d "$DEV_CACHE" ]; then
-    echo "→ seeding e2e/.e2e-cache from $DEV_CACHE (one-time)"
+    echo "→ seeding tests/e2e/.e2e-cache from $DEV_CACHE (one-time)"
     mkdir -p "$HERE/.e2e-cache"; cp -R "$DEV_CACHE/." "$HERE/.e2e-cache/"
   else
     echo "→ no source cache at $DEV_CACHE — felddy will download (needs FOUNDRY_USERNAME/PASSWORD in .env)"
@@ -134,7 +134,7 @@ echo "  installed $(node -p "require('$MOD/module.json').title + ' ' + require('
 # are both gitignored; this copy is local plumbing for content the fixture
 # license already owns. To add content: put the module into the source
 # install's Data/modules/, then list the ids in E2E_LICENSED_MODULES
-# (e2e/.env) — licensed-modules.spec.ts fails on any listed id that did not
+# (tests/e2e/.env) — licensed-modules.spec.ts fails on any listed id that did not
 # land, and SKIPS (loudly, as UNVERIFIED) when the variable is unset, so
 # machines without the content stay honest.
 #

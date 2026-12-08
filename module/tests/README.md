@@ -5,7 +5,7 @@ Two suites live here, and they have nothing in common except the directory:
 | suite | what it is | needs a licensed Foundry? |
 |---|---|---|
 | `unit/` | jest, pure decision logic | no — this is what CI Gate runs |
-| `integration/` | Playwright against a REAL Foundry in Docker | **yes** |
+| `e2e/` | Playwright against a REAL Foundry in Docker | **yes** |
 
 If a command below stops matching `module/package.json`, fix the doc rather than
 adding the script.
@@ -18,9 +18,9 @@ npm ci
 npm test              # jest — also run by the repo-root husky hooks and CI Gate
 ```
 
-## Integration suite
+## e2e suite
 
-Drives the spec in `integration/specs/`: the module contract.
+Drives the spec in `e2e/specs/`: the module contract.
 
 **One-time setup.** Copy `.env.test.example` to `.env.test` and fill it in.
 ⛔ `FOUNDRY_CACHE_DIR` and `FOUNDRY_SYSTEMS_DIR` are **host paths with no defaults**

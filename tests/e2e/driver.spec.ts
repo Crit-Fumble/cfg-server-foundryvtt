@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
-import { SERVICE_GM } from '../helpers/service-gm'
-import { startStubCoreApi, type StubCoreApi } from '../helpers/stub-core-api'
+import { SERVICE_GM } from './helpers/service-gm'
+import { startStubCoreApi, type StubCoreApi } from './helpers/stub-core-api'
 
 /**
  * In-repo rung 4: the PRODUCTION driver SOURCE (agent/driver.mjs) — the
