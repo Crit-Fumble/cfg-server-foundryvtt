@@ -25,7 +25,7 @@
  * it will still ship in the zip and still read like production code.
  */
 
-import { FilePickerCompat } from './utils/file-picker-compat.js'
+import { filePickerClass } from './services/file-picker.js'
 import { tabTurn } from './services/tab-lock.js'
 import { mountLoadingOverlay, unmountLoadingOverlay } from './views/loading-overlay.js'
 import { registerCharacterNotes, showCharacterNotes } from './views/character-notes.js'
@@ -131,7 +131,7 @@ Hooks.once('ready', async () => {
   // (modules/ and systems/ are overwritten on updates). Point it at the
   // current world's assets/ folder — pre-created server-side on provision.
   try {
-    const FP = FilePickerCompat.getClass()
+    const FP = filePickerClass()
     if (FP && game.world?.id) {
       FP.LAST_BROWSED_DIRECTORY = `worlds/${game.world.id}/assets`
     }
