@@ -112,11 +112,11 @@ test('the watched pathspecs mirror build-zip PACK_DIRS/PACK_FILES', () => {
   // If the packer starts shipping a new directory and this list does not follow,
   // changes to it ship unversioned — the exact hole this guard exists to close.
   const packer = execFileSync('node', ['-e', `
-    import(${JSON.stringify(resolve(MODULE_DIR, 'scripts/build-zip.js'))})
+    import(${JSON.stringify(resolve(MODULE_DIR, 'build-zip.js'))})
   `], { encoding: 'utf8', cwd: MODULE_DIR })
   assert.match(packer, /wrote \d+ files/)
 
-  const src = readFileSync(join(MODULE_DIR, 'scripts/build-zip.js'), 'utf8')
+  const src = readFileSync(join(MODULE_DIR, 'build-zip.js'), 'utf8')
   const dirs = /const PACK_DIRS = \[([^\]]*)\]/.exec(src)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1))
   const files = /const PACK_FILES = \[([^\]]*)\]/.exec(src)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1))
   for (const entry of [...dirs, ...files]) {

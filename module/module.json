@@ -2,7 +2,7 @@
   "id": "crit-fumble-core",
   "title": "CFG Server Manager",
   "description": "Crit-Fumble platform integration for FoundryVTT worlds hosted by Crit-Fumble — the service-GM's seat provisioning, a GM-presence beacon and notes about each player's character. A member's page holds no platform credential.",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "authors": [
     {
       "name": "Crit-Fumble Gaming",

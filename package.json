@@ -17,7 +17,7 @@
     "test:image-contract": "node --test felddy-contract-rules/felddy-contract-rules.test.mjs",
     "test:gitleaks-config": "node --test gitleaks-config.test.mjs",
     "check:image-contract": "node check-felddy-contract.mjs",
-    "module:zip": "node module/scripts/build-zip.js",
+    "module:zip": "node module/build-zip.js",
     "prepare": "husky"
   },
   "devDependencies": {

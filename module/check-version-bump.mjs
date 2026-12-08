@@ -31,8 +31,7 @@
  * check runs earlier, on commits: if anything `build-zip.js` actually PACKS has
  * changed since the last release, the version must have moved forward. A commit
  * that packs nothing new needs no bump of its own; the release that ships it
- * bumps for its tag. The watched set mirrors PACK_DIRS/PACK_FILES exactly, minus
- * build-zip.js, which lives under scripts/ but is excluded from the zip.
+ * bumps for its tag. The watched set mirrors PACK_DIRS/PACK_FILES exactly.
  *
  * ## Where it runs
  *
@@ -54,16 +53,8 @@ const REPO_ROOT = resolve(MODULE_DIR, '..')
 /**
  * Everything `build-zip.js` packs, expressed as git pathspecs from the repo
  * root. Keep in lockstep with PACK_DIRS + PACK_FILES over there.
- *
- * `build-zip.js` is excluded for the same reason the packer excludes it: it is
- * the build script, not module runtime, and Foundry never loads it. Without the
- * exclusion, editing this guard's sibling would demand a module version bump.
  */
-export const PACKED_PATHSPECS = [
-  'module/module.json',
-  'module/scripts',
-  ':(exclude)module/scripts/build-zip.js',
-]
+export const PACKED_PATHSPECS = ['module/module.json', 'module/scripts']
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)/
 

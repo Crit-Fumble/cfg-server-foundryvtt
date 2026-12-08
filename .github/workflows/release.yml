@@ -232,7 +232,7 @@ jobs:
 
       - name: Build module zip + manifest
         # build-zip.js uses Node built-ins only — no npm ci needed.
-        run: node module/scripts/build-zip.js
+        run: node module/build-zip.js
 
       - name: Attach to release
         env:

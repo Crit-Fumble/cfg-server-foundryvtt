@@ -71,7 +71,7 @@ private — and its own suites, run as `module/tests/README.md` says.
 
 ⚠️ `npm run build:zip`, and so every release's `module.zip`, packs only
 `module.json` plus `scripts/` (`PACK_DIRS` in
-`module/scripts/build-zip.js`). The dev stack (core-server copies the whole
+`module/build-zip.js`). The dev stack (core-server copies the whole
 `module/` directory) and the integration harness (bind-mounts `module/`) load
 everything, so a file in any other directory, such as `templates/*.hbs`, works
 locally and passes CI but is missing in production. Add any new runtime

@@ -24,11 +24,9 @@
  * central-directory layout.
  *
  * Run from anywhere — paths resolve relative to this file:
- *   node module/scripts/build-zip.js
+ *   node module/build-zip.js
  *
- * NOTE: this file lives next to the module runtime source (scripts/module.js)
- * but is excluded from the zip via PACK_EXCLUDES. Foundry will not load it
- * because module.json `esmodules` lists module.js explicitly.
+ * It lives beside scripts/, not in it: scripts/ is what the zip ships.
  */
 
 import { readFileSync, writeFileSync, statSync, existsSync, mkdirSync, readdirSync } from 'fs'
@@ -37,7 +35,7 @@ import { fileURLToPath } from 'url'
 import { deflateRawSync } from 'zlib'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const PLUGIN_ROOT = resolve(HERE, '..')
+const PLUGIN_ROOT = HERE
 // Self-contained build output (gitignored). The old monorepo wrote this into
 // apps/core-browser/public so Next.js served it; post-monorepo the plugin is its
 // own repo and distribution is the GitHub URLs in module.json (manifest →
@@ -45,13 +43,10 @@ const PLUGIN_ROOT = resolve(HERE, '..')
 // manually-installable bundle here — no cross-repo path assumptions.
 const DIST_OUT = resolve(PLUGIN_ROOT, 'dist')
 
-// Files / dirs Foundry needs at runtime. Anything else (tests, docs, the build
-// script itself, package-lock.json) stays out of the zip.
+// Files / dirs Foundry needs at runtime. Anything else (tests, docs, this
+// script, package-lock.json) stays out of the zip.
 const PACK_DIRS = ['scripts']
 const PACK_FILES = ['module.json']
-const PACK_EXCLUDES = new Set([
-  'scripts/build-zip.js', // this file
-])
 
 // ── Manifest ────────────────────────────────────────────────────────────────
 
@@ -67,7 +62,6 @@ function walk(dir, prefix = '') {
   for (const name of readdirSync(dir)) {
     const abs = join(dir, name)
     const rel = prefix ? `${prefix}/${name}` : name
-    if (PACK_EXCLUDES.has(rel)) continue
     const st = statSync(abs)
     if (st.isDirectory()) {
       out.push(...walk(abs, rel))
