@@ -7,8 +7,8 @@
 // reading of the TOML cannot show: what each allowlist entry is tested against.
 // Same test as cfg-core-dev-tools (dev/scripts/gitleaks-config.test.mjs).
 //
-// Skips (loudly) where gitleaks is absent, e.g. the ubuntu-latest CI runners.
-// The pre-commit hook uses it when installed.
+// Skips (loudly) where gitleaks is absent. CI's gitleaks-config job installs it
+// (test.yml), and pre-push runs this file.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'

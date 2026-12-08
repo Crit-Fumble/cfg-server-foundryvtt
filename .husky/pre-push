@@ -17,3 +17,4 @@ npm test --silent
 npm run test:agent --silent
 npm run test:module-version --silent
 npm run test:image-contract --silent
+npm run test:gitleaks-config --silent
