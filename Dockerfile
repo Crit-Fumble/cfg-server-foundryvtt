@@ -86,7 +86,7 @@
 # ⛔ NEVER COPY it under /data (shadowed by the bind mount — H_DATA_EMPTY) or
 # /home/node (H_SCRIPTS reads any changed file there as felddy's scripts being
 # hijacked). /usr/local/bin is outside both. The line is declared, EXACTLY, in
-# felddy-contract-rules.mjs (STATIC_FFMPEG + ADDITIONS): C3 refuses any other
+# felddy-contract-rules/declared.mjs (STATIC_FFMPEG + ADDITIONS): C3 refuses any other
 # COPY — a floating `:7.1` tag, another digest, another destination; P2 counts
 # exactly one added layer; H_FFMPEG proves the binary actually runs. Bumping
 # ffmpeg means a new index digest in BOTH places, and the mutation suite goes
@@ -128,7 +128,7 @@
 FROM felddy/foundryvtt@sha256:e3bc0f6e4b23ab0c1fac4926441b85afd3834268ec62dc643435241891d44cb8
 
 # static ffmpeg 9.0.1 (mwader/static-ffmpeg:9.0.1, manifest-list digest) — see
-# the header. Declared verbatim in felddy-contract-rules.mjs STATIC_FFMPEG.
+# the header. Declared verbatim in felddy-contract-rules/declared.mjs STATIC_FFMPEG.
 COPY --from=mwader/static-ffmpeg@sha256:54e55b0cb8f672870fc38ceb2e6c411855cb3b39c505f5f3b2505ee01ed5f2b7 /ffmpeg /usr/local/bin/ffmpeg
 
 LABEL org.opencontainers.image.title="cfg-server-foundryvtt"

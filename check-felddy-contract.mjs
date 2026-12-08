@@ -65,16 +65,16 @@
  * additive superset of the base it names, carrying the values cfg-core-server
  * depends on at launch. It does not mean Foundry works.
  *
- * ## Structure — TWO files, and the seam is load-bearing
+ * ## Structure — the rules and this shell, and the seam is load-bearing
  *
- *   felddy-contract-rules.mjs   PURE. Every function takes plain facts and returns
+ *   felddy-contract-rules/      PURE. Every function takes plain facts and returns
  *                               problem strings. No IO, ever.
  *   this file                   THE IO SHELL. Every docker call lives here, in main().
  *
- * That seam is what lets felddy-contract-rules.test.mjs mutate facts offline and
- * prove each rule can go RED without a Docker daemon.
+ * That seam is what lets felddy-contract-rules/felddy-contract-rules.test.mjs mutate
+ * facts offline and prove each rule can go RED without a Docker daemon.
  *
- * ⚠️ If you add a rule, it goes in the rules module. A decision made in here
+ * ⚠️ If you add a rule, it goes in the rules folder. A decision made in here
  * cannot be mutation-tested, which is the one property this design exists for.
  */
 import { execFileSync } from 'node:child_process'
@@ -82,21 +82,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// The pure decisions live next door so the offline mutation suite can exercise
-// them without a Docker daemon. Re-exported below for that suite and any caller
-// that already imported them from here.
-import {
-  ADDITIONS,
-  CORE_SERVER_ENTRYPOINT_OVERRIDE,
-  HARD_CONTRACT,
-  checkDockerfile,
-  checkHardContract,
-  checkHarnessBase,
-  checkPassthrough,
-  parseDockerfile,
-} from './felddy-contract-rules.mjs'
-
-export * from './felddy-contract-rules.mjs'
+// The pure decisions live in felddy-contract-rules/ so the offline mutation suite can
+// exercise them without a Docker daemon.
+import { ADDITIONS, CORE_SERVER_ENTRYPOINT_OVERRIDE, HARD_CONTRACT } from './felddy-contract-rules/declared.mjs'
+import { checkDockerfile, checkHarnessBase, parseDockerfile } from './felddy-contract-rules/dockerfile.mjs'
+import { checkPassthrough } from './felddy-contract-rules/passthrough.mjs'
+import { checkHardContract } from './felddy-contract-rules/hard-contract.mjs'
 
 export const REPO_ROOT = dirname(fileURLToPath(import.meta.url))
 const CHECK_TAG = 'cfg-server-foundryvtt:contract-check'

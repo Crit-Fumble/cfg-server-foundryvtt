@@ -46,7 +46,7 @@ licensed binary download/cache, license host-binding, `Config/admin.txt`, the
 `/auth /join /setup` surface, the `/data` layout, `uid 1000:1000`). We only *add*:
 every runtime capability is gated behind a **default-OFF** env flag, and the one
 filesystem addition — a static `ffmpeg` at `/usr/local/bin/ffmpeg`, which nothing
-in felddy ever calls — is declared exactly in `felddy-contract-rules.mjs`
+in felddy ever calls — is declared exactly in `felddy-contract-rules/declared.mjs`
 (`STATIC_FFMPEG` + `ADDITIONS`). So the image behaves byte-for-byte like felddy
 until a capability is turned on or the binary is run on purpose. That keeps the
 `cfg-core-server` image swap (`foundryImage`) a one-config, instantly-reversible

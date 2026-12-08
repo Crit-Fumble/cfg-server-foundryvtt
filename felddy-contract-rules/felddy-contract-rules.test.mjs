@@ -1,5 +1,5 @@
 /**
- * Mutation tests for felddy-contract-rules — the pure decisions behind
+ * Mutation tests for felddy-contract-rules/ — the pure decisions behind
  * check-felddy-contract.
  *
  * ⛔ THE POINT OF THIS FILE IS THAT THE CHECK CAN GO RED. A guard that only ever
@@ -11,18 +11,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  ADDITIONS,
-  HARD_CONTRACT,
-  STATIC_FFMPEG,
-  STATIC_FFMPEG_COPY_LINE,
-  checkDockerfile,
-  checkHardContract,
-  checkHarnessBase,
-  checkPassthrough,
-  parseDockerfile,
-  parseLabelLine,
-} from './felddy-contract-rules.mjs'
+import { ADDITIONS, HARD_CONTRACT, STATIC_FFMPEG, STATIC_FFMPEG_COPY_LINE } from './declared.mjs'
+import { checkDockerfile, checkHarnessBase, parseDockerfile, parseLabelLine } from './dockerfile.mjs'
+import { checkPassthrough } from './passthrough.mjs'
+import { checkHardContract } from './hard-contract.mjs'
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
