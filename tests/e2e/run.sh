@@ -169,6 +169,7 @@ ZIP="$(ls "$HERE/.e2e-cache"/foundryvtt-*.zip 2>/dev/null | sort -V | tail -1 ||
 if [ -n "$ZIP" ]; then
   export FOUNDRY_VERSION="$(basename "$ZIP" | sed -E 's/foundryvtt-([0-9.]+)\.zip/\1/')"
   echo "→ cache holds Foundry $FOUNDRY_VERSION"
+  node "$REPO/check-foundry-uploads.mjs" "$ZIP"
 fi
 
 cleanup() { $COMPOSE down >/dev/null 2>&1 || true; }

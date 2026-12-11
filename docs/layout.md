@@ -4,6 +4,7 @@
 |---|---|
 | `Dockerfile` | The wrapper image: the pinned felddy Foundry image, plus what a hosted launch adds to it. |
 | `check-felddy-contract.mjs` | The check that the image stays an additive superset of its pinned base. Its rules are in `felddy-contract-rules/`, one file per family, with their test beside them. |
+| `check-foundry-uploads.mjs` | The check that a Foundry release still lets a player put a file on the server only in the ways the platform checks. Run it on a release's zip before hosting that release (`npm run check:uploads -- <zip>`); `tests/e2e/run.sh` runs it on the one it boots. |
 | `agent/` | The service-GM driver image: `driver.mjs`, its Dockerfile and lockfile, and the check that its Playwright pin agrees with the root one. |
 | `module/` | The `crit-fumble-core` Foundry module: `module.json`, `scripts/`, the zip builder (`build-zip.js`), the version-bump guard, and `tests/`. |
 | `module/scripts/` | Everything the release zip ships, and nothing else. `module.js` is the one entry; `views/` draws into the page; `services/` reads Foundry's globals and the browser's. |

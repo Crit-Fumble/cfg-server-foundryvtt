@@ -134,6 +134,8 @@ jobs:
       # Offline half first: mutation suite over fixtures, no Docker, ~0.1s. If the
       # decision functions are wrong, nothing below is worth running.
       - run: npm run test:image-contract
+      # The check of a Foundry release's uploads: its rules only. The release is licensed, so CI never holds one.
+      - run: npm run test:uploads
       # Live half: parses the FROM digest, pulls, builds, inspects, runs probe
       # containers. Docker is preinstalled on ubuntu-latest.
       - run: npm run check:image-contract
