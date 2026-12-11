@@ -19,11 +19,11 @@ const SERVER = 'dist/server/express.mjs'
 const SANITIZER = 'dist/database/sanitization.mjs'
 const CLIENT = 'client/applications/apps/file-picker.mjs'
 
-/** Text each file must still hold, and what breaks on the platform when it does not. */
+/** Text each file must still hold, in one of the ways named, and what breaks on the platform when it does not. */
 const MUST_HOLD = [
   { file: UPLOAD_VIEW, text: 'route="/upload"', why: 'the path the platform sends to its check' },
   { file: UPLOAD_VIEW, text: '_methods=["post"]', why: 'the method the platform sends to its check' },
-  { file: UPLOAD_VIEW, text: 'files.upload', why: 'the form field that carries the file' },
+  { file: UPLOAD_VIEW, text: ['files.upload', 'files?.upload'], why: 'the form field that carries the file' },
   { file: UPLOAD_VIEW, text: 'hasPermission("FILES_UPLOAD")', why: "the world's own permission decides who may upload" },
   { file: UPLOAD_VIEW, text: 'does not have permission to upload files', why: 'the refusal the platform reads before it takes a file' },
   { file: SERVER, text: '"same-origin"!==', why: 'Foundry takes a POST only with the same-origin mark the platform passes on' },
@@ -64,7 +64,8 @@ const UPLOADS = /\.upload\(/
 export function uploadContractProblems(release) {
   const problems = []
   for (const { file, text, why } of MUST_HOLD) {
-    if (!release.get(file)?.includes(text)) problems.push(`${file} no longer holds ${text}: ${why}`)
+    const forms = [text].flat()
+    if (!forms.some((form) => release.get(file)?.includes(form))) problems.push(`${file} no longer holds ${forms.join(' or ')}: ${why}`)
   }
   for (const [file, code] of release) {
     if (!file.startsWith('dist/')) continue

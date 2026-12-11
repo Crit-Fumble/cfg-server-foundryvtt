@@ -20,6 +20,11 @@ test('a release that takes uploads the known way passes', () => {
   assert.deepEqual(uploadContractProblems(release()), [])
 })
 
+test('a release that reads the file field with ?. passes: 14.371 does', () => {
+  const view = GOOD['dist/server/views/upload.mjs'].replace('files.upload', 'files?.upload')
+  assert.deepEqual(uploadContractProblems(release({ 'dist/server/views/upload.mjs': view })), [])
+})
+
 const BROKEN = {
   'the route moved': { 'dist/server/views/upload.mjs': GOOD['dist/server/views/upload.mjs'].replace('route="/upload"', 'route="/files"') },
   'the method changed': { 'dist/server/views/upload.mjs': GOOD['dist/server/views/upload.mjs'].replace('["post"]', '["put"]') },
