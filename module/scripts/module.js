@@ -10,7 +10,9 @@
  *
  * What runs in a member's tab:
  *   - A loading overlay over the cold-load black screen, gone at `ready`
- *   - The File Picker opens in the world's assets/ folder
+ *   - The File Picker opens in the world's assets/ folder, and lists the member's own files beside Data: Personal
+ *     and Party, read-only, from this server's own `cfg-files.json`, which the platform answers from the sign-in the
+ *     browser already sends (services/cfg-files.js)
  *   - In a GM's tab, a GM-presence beacon: one same-origin request every 30 s. The
  *     platform reads who sent it from the sign-in it already checks on every request,
  *     so the request carries nothing (cs#543).
@@ -25,6 +27,7 @@
  * it will still ship in the zip and still read like production code.
  */
 
+import { installFileSources } from './services/cfg-files.js'
 import { filePickerClass } from './services/file-picker.js'
 import { tabTurn } from './services/tab-lock.js'
 import { mountLoadingOverlay, unmountLoadingOverlay } from './views/loading-overlay.js'
@@ -129,12 +132,14 @@ Hooks.once('ready', async () => {
 
   // Steer FilePicker away from User Data root, where Foundry blocks uploads
   // (modules/ and systems/ are overwritten on updates). Point it at the
-  // current world's assets/ folder — pre-created server-side on provision.
+  // current world's assets/ folder — pre-created server-side on provision. And add the Personal and Party
+  // sources beside Data.
   try {
     const FP = filePickerClass()
     if (FP && game.world?.id) {
       FP.LAST_BROWSED_DIRECTORY = `worlds/${game.world.id}/assets`
     }
+    if (FP) installFileSources(FP)
   } catch (err) {
     console.warn('CFG Core | FilePicker setup failed (non-fatal):', err)
   }
