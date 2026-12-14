@@ -71,13 +71,11 @@ test('with no human GM to whisper to, nothing is posted, since a message whisper
   assert.equal(stand.world.messages.size, 0)
 })
 
-test('the whispers sent to the persona while it joined are read from the server by its clock, oldest first, as text', async () => {
-  const ahead = 60_000
-  stand.uninstall()
-  stand.install({ selfId: SELF, serverAheadMs: ahead })
+test('the whispers sent to the persona since it began signing in are read from the server, oldest first, as text', async () => {
   const since = Date.now() - 1000
-  const server = Date.now() + ahead
-  stand.addMessage({ author: GM, whisper: [SELF], content: 'Before it began signing in', timestamp: server - 10_000 })
+  const server = Date.now()
+  stand.addMessage({ author: GM, whisper: [SELF], content: 'From its last visit', timestamp: since - 10 * 60_000 })
+  stand.addMessage({ author: GM, whisper: [SELF], content: 'Before it began signing in', timestamp: since - 1 })
   const second = stand.addMessage({ author: GM, whisper: [SELF], content: '<p>Create a <b>goblin</b></p>', timestamp: server + 2 })
   const first = stand.addMessage({ author: GM, whisper: [SELF], content: 'Hello', timestamp: server + 1 })
   const fromPlayer = stand.addMessage({ author: PLAYER, whisper: [SELF], content: 'Psst', timestamp: server + 3 })

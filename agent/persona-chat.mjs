@@ -51,15 +51,15 @@ export function personaMessageHtml({ replyHtml = null, text = '', changes = [], 
 /**
  * In the page: the whispers to this user from others that reached the world at or after `since` (this machine's clock),
  * oldest first, in the shape the driver's chat hook hands one over. They are read from the server: a page takes in no
- * document changes until it is ready, so a whisper sent while it loaded is on the server and not in the page's chat.
+ * document changes until it is ready, so a whisper sent while it loaded is on the server and not in the page's chat. The
+ * server stamps a message with its own clock, the driver's: the driver runs beside it, on the same host.
  */
 export async function whispersSinceInPage({ since }) {
   const game = globalThis.game
   const self = game.user.id
   const cls = globalThis.ChatMessage.implementation ?? globalThis.ChatMessage
-  const after = since + (game.time.serverTime - Date.now())
   const index = await cls.database.get(cls, { query: {}, index: true, indexFields: ['_id', 'timestamp', 'author', 'whisper'] })
-  const ids = index.filter((m) => m.timestamp >= after && m.author !== self && (m.whisper ?? []).includes(self)).map((m) => m._id)
+  const ids = index.filter((m) => m.timestamp >= since && m.author !== self && (m.whisper ?? []).includes(self)).map((m) => m._id)
   if (ids.length === 0) return []
   const text = (html) => new globalThis.DOMParser().parseFromString(String(html ?? ''), 'text/html').body.textContent ?? ''
   const found = await cls.database.get(cls, { query: { _id__in: ids } })

@@ -1,10 +1,10 @@
 /**
  * A stand-in for the parts of a Foundry world's page a persona's driver uses, for the driver's tests: users, compendiums
  * and their indexes, world documents, scenes with tokens, lights, notes and walls, fights and their combatants, chat
- * messages and rolls and the server's copy of the messages (`ChatMessage.database.get`), the server's clock
- * (`game.time.serverTime`), `fromUuid`, `Hooks` and `DOMParser`. `install()` puts it on `globalThis` as the page's globals,
- * so the drivers' in-page functions run against it as `page.evaluate` runs them in a world; `uninstall()` takes it away.
- * `drawCanvas()` stands in for a drawn scene and its walls. Nothing renders, and nothing checks permissions.
+ * messages and rolls and the server's copy of the messages (`ChatMessage.database.get`), `fromUuid`, `Hooks` and
+ * `DOMParser`. `install()` puts it on `globalThis` as the page's globals, so the drivers' in-page functions run against it
+ * as `page.evaluate` runs them in a world; `uninstall()` takes it away. `drawCanvas()` stands in for a drawn scene and its
+ * walls. Nothing renders, and nothing checks permissions.
  */
 
 /** Foundry's collections are Maps that iterate their values. */
@@ -258,15 +258,9 @@ export function standInWorld() {
     for (const [hook, fn] of hooks) if (hook === name) fn(...args)
   }
 
-  /** `serverAheadMs`: how far the server's clock runs ahead of this machine's. */
-  function install({ selfId, serverAheadMs = 0, system = { id: 'dnd5e', primaryTokenAttribute: 'attributes.hp' } }) {
+  function install({ selfId, system = { id: 'dnd5e', primaryTokenAttribute: 'attributes.hp' } }) {
     const self = world.users.get(selfId)
     globalThis.game = {
-      time: {
-        get serverTime() {
-          return Date.now() + serverAheadMs
-        },
-      },
       system,
       combats: world.combats,
       user: self,
