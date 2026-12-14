@@ -47,7 +47,7 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && npx playwright install chromium \
  && rm -rf /root/.npm
 
-COPY driver.mjs ./
+COPY driver.mjs drain.mjs ./
 
 # Non-root (defense in depth — this session is role-4 and loads arbitrary
 # world/module JS). The browsers live in /ms-playwright (world-readable).
