@@ -12,7 +12,7 @@ export const GM_ABSENT_GRACE_MS = 20_000
 
 /** The platform's own users in a world: its service-GM and every persona. None of them is a human. */
 const SERVICE_GM_ID = 'CFGServiceGM0000'
-const PERSONA_ID = /^CFGP[0-9a-f]{12}$/
+const PERSONA_ID = /^zzzz[0-9a-f]{12}$/
 
 export function isPlatformUser(userId) {
   return userId === SERVICE_GM_ID || PERSONA_ID.test(String(userId))

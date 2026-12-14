@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { GM_ABSENT_GRACE_MS, courierVerdict, gmAbsentSince, gmGone, humanGmActive, idleExpired, isAddressedTo, isPlatformUser } from './persona-rules.mjs'
 
-const SELF = 'CFGP0123456789ab'
-const OTHER_PERSONA = 'CFGPfedcba987654'
+const SELF = 'zzzz0123456789ab'
+const OTHER_PERSONA = 'zzzzfedcba987654'
 const SERVICE_GM = 'CFGServiceGM0000'
 const HUMAN = 'aB3dE5gH7jK9mN1p'
 
@@ -11,7 +11,7 @@ test('the platform’s own users are the service-GM and the personas, and a memb
   assert.equal(isPlatformUser(SERVICE_GM), true)
   assert.equal(isPlatformUser(OTHER_PERSONA), true)
   assert.equal(isPlatformUser(HUMAN), false)
-  assert.equal(isPlatformUser('CFGP0123456789AB'), false, 'a persona id is lowercase hex')
+  assert.equal(isPlatformUser('zzzz0123456789AB'), false, 'a persona id is lowercase hex')
 })
 
 test('a human Assistant or Gamemaster lets the persona act, and a player, a persona or the service-GM does not', () => {
