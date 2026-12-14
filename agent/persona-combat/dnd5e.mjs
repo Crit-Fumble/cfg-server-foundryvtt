@@ -90,7 +90,8 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
   const item = actor.items.get(itemId)
   if (!item) return { error: 'Your combatant has no item with that id.' }
   const activities = item.system?.activities
-  const activity = activityId ? activities?.get(activityId) : Array.from(activities?.contents ?? activities?.values?.() ?? [])[0]
+  const all = Array.from(activities?.contents ?? activities?.values?.() ?? [])
+  const activity = activityId ? activities?.get(activityId) : all[0]
   if (!activity) return { error: activityId ? 'That item has no activity with that id.' : 'The system has no way to use that item.' }
 
   const flatten = (value, path, out) => {
@@ -182,7 +183,8 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
   }
   const posted = game.messages.contents.filter((m) => !seen.has(m.id) && (m.author?.id ?? m.user?.id) === game.user.id)
   for (const m of posted) if (m.flags?.[scope]?.persona?.turnId !== persona.turnId) await m.update({ [`flags.${scope}.persona`]: persona })
-  const what = { item: item.name, itemType: item.type ?? null, activity: activity.name ?? null, rolls }
+  // The system names an item's one activity by its kind ("Attack"): the item's name says which use it was.
+  const what = { item: item.name, itemType: item.type ?? null, activity: all.length > 1 ? activity.name || null : null, rolls }
   return { ...what, restores: restores.filter(Boolean), targetRestores, messages: posted.map((m) => m.uuid) }
 }
 

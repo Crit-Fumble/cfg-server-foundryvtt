@@ -60,7 +60,8 @@ export async function moveTokenInPage({ sceneId, tokenId, column, row, budget, n
   const nearest = landmarks[0] ? (landmarks[0].tokenId ? { tokenId: landmarks[0].tokenId } : { label: landmarks[0].label }) : null
 
   const before = { x: token.x, y: token.y }
-  await token.update(to)
+  // Foundry marks the object it is given with the document's id; the undo step keeps `to` as the move left it.
+  await token.update({ ...to })
   return { distance, units, nearest, moved: { uuid: token.uuid, before, after: to } }
 }
 

@@ -65,7 +65,8 @@ beforeEach(async () => {
     ],
   })
   const [scimitar, bolt, healing, breath] = goblin.items.contents
-  giveActivities(scimitar, [{ id: 'ScimitarAttack01', type: 'attack', toHit: '+4', damage: [{ formula: '1d6 + 2', damageType: 'slashing' }] }], script)
+  const slash = [{ formula: '1d6 + 2', damageType: 'slashing' }]
+  giveActivities(scimitar, [{ id: 'ScimitarAttack01', name: 'Attack', type: 'attack', toHit: '+4', damage: slash }], script)
   giveActivities(bolt, [{ id: 'FireBoltAttack01', type: 'attack', toHit: '+4', damage: [{ formula: '1d10', damageType: 'fire' }] }], script)
   giveActivities(healing, [{ id: 'HealingWordHeal1', type: 'heal', activation: 'bonus', damage: [{ formula: '1d4 + 2', damageType: 'healing' }] }], script)
   const save = { dc: { value: 11 }, ability: ['dex'] }

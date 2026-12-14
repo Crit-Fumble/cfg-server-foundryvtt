@@ -16,7 +16,7 @@ export async function undoLastTurnInPage({ scope }) {
   const selfId = game.user.id
   const stampKey = `flags.${scope}.persona`
   const restorable = {
-    Scene: (key) => ['grid.type', 'grid.size', 'grid.distance', 'grid.units', stampKey].includes(key),
+    Scene: (key) => ['grid.type', 'grid.size', 'grid.distance', 'grid.units', stampKey].includes(key) || key.startsWith(`${stampKey}.`),
     Token: (key) => key === 'x' || key === 'y',
     Combat: (key) => key === 'turn' || key === 'round',
     Combatant: (key) => key === `flags.${scope}.assignedTo`,
@@ -28,6 +28,15 @@ export async function undoLastTurnInPage({ scope }) {
     return key.split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), source) ?? null
   }
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  // The reply's flags hold each dotted key of a step expanded into nested objects, as Foundry stores flags: back to keys.
+  const keysOf = (values, prefix = '', out = {}) => {
+    for (const [k, v] of Object.entries(values ?? {})) {
+      const key = prefix ? `${prefix}.${k}` : k
+      if (v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0) keysOf(v, key, out)
+      else out[key] = v
+    }
+    return out
+  }
   const card = game.messages.contents
     .filter((m) => (m.author?.id ?? m.user?.id) === selfId)
     .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
@@ -47,11 +56,11 @@ export async function undoLastTurnInPage({ scope }) {
     if (!doc || !['delete', 'restore'].includes(step.op) || (step.op === 'delete' && step.after)) continue
     const allowed = restorable[doc.documentName] ?? (() => false)
     const unchanged = step.after
-      ? Object.entries(step.after).every(([key, value]) => allowed(key) && same(valueAt(doc, key), value))
+      ? Object.entries(keysOf(step.after)).every(([key, value]) => allowed(key) && same(valueAt(doc, key), value))
       : !!turnId && doc.flags?.[scope]?.persona?.turnId === turnId
     if (!unchanged) continue
     if (step.op === 'delete') await doc.delete()
-    else await doc.update(Object.fromEntries(Object.entries(step.before ?? {}).filter(([key]) => allowed(key))))
+    else await doc.update(Object.fromEntries(Object.entries(keysOf(step.before)).filter(([key]) => allowed(key))))
     touched.add(step.change)
   }
   await card.update({ [`flags.${scope}.undone`]: true })

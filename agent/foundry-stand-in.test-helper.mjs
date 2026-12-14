@@ -46,6 +46,15 @@ function setPath(target, path, value) {
   node[keys.at(-1)] = value
 }
 
+/** As Foundry's ObjectField (a document's flags) stores it: each dotted key, at any depth and inside arrays, as nested objects. */
+function expandKeys(value) {
+  if (Array.isArray(value)) return value.map(expandKeys)
+  if (!value || typeof value !== 'object') return value
+  const out = {}
+  for (const [key, v] of Object.entries(value)) setPath(out, key, expandKeys(v))
+  return out
+}
+
 /** A document's data as `toObject` gives it: no methods, no links to its parent or actor, collections as arrays. */
 function plain(value) {
   if (value instanceof Collection) return value.contents.map(plain)
@@ -99,7 +108,7 @@ export function standInWorld() {
       _id: id,
       documentName,
       pack: pack?.collection ?? null,
-      flags: structuredClone(data.flags ?? {}),
+      flags: expandKeys(structuredClone(data.flags ?? {})),
       parent,
       get uuid() {
         if (pack) return `Compendium.${pack.collection}.${documentName}.${id}`
@@ -113,8 +122,10 @@ export function standInWorld() {
         const level = typeof permission === 'number' ? permission : { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 }[permission]
         return user.isGM || (this.ownership?.[user.id] ?? this.ownership?.default ?? 0) >= level
       },
+      /** As Foundry's, it marks `change` with the document's id. */
       async update(change) {
         for (const [path, value] of Object.entries(change)) setPath(this, path, value)
+        change._id = id
         world.log.push({ op: 'update', uuid: this.uuid, data: change })
         return this
       },
