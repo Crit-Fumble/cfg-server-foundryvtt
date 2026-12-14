@@ -12,7 +12,7 @@
     "e2e:down": "docker compose -f tests/e2e/compose.yml down -v",
     "e2e:logs": "docker compose -f tests/e2e/compose.yml logs -f",
     "test": "npm --prefix module test",
-    "test:agent": "node --test agent/check-playwright-pin.test.mjs agent/drain.test.mjs agent/persona-rules.test.mjs",
+    "test:agent": "node --test agent/check-playwright-pin.test.mjs agent/drain.test.mjs agent/persona-rules.test.mjs agent/persona-chat.test.mjs agent/persona-turn.test.mjs agent/persona-tools/read.test.mjs agent/persona-tools/write.test.mjs",
     "test:module-version": "node --test module/check-version-bump.test.mjs",
     "test:image-contract": "node --test felddy-contract-rules/felddy-contract-rules.test.mjs",
     "test:gitleaks-config": "node --test tests/repo/gitleaks-config.test.mjs",

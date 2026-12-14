@@ -1,6 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GM_ABSENT_GRACE_MS, courierVerdict, gmAbsentSince, gmGone, humanGmActive, idleExpired, isAddressedTo, isPlatformUser } from './persona-rules.mjs'
+import {
+  CATCH_UP_LIMIT,
+  GM_ABSENT_GRACE_MS,
+  catchUpWhispers,
+  courierVerdict,
+  gmAbsentSince,
+  gmGone,
+  humanGmActive,
+  idleExpired,
+  isAddressedTo,
+  isGmRequest,
+  isPlatformUser,
+  isUndoRequest,
+  personaRecipients,
+} from './persona-rules.mjs'
 
 const SELF = 'zzzz0123456789ab'
 const OTHER_PERSONA = 'zzzzfedcba987654'
@@ -49,6 +63,20 @@ test('a message is the persona’s when a person whispers it to the persona', ()
   assert.equal(isAddressedTo({ authorId: null, whisper: [SELF] }, SELF), false)
 })
 
+test('the persona acts on a whisper from an Assistant GM or a Gamemaster, and not from a player', () => {
+  assert.equal(isGmRequest({ authorId: HUMAN, authorRole: 4, whisper: [SELF] }, SELF), true)
+  assert.equal(isGmRequest({ authorId: HUMAN, authorRole: 3, whisper: [SELF] }, SELF), true)
+  for (const authorRole of [0, 1, 2, null, undefined]) {
+    assert.equal(isGmRequest({ authorId: HUMAN, authorRole, whisper: [SELF] }, SELF), false, `role ${authorRole}`)
+  }
+  assert.equal(isGmRequest({ authorId: HUMAN, authorRole: 4, whisper: [] }, SELF), false, 'a GM’s public message')
+})
+
+test('only /undo, alone, asks for an undo', () => {
+  for (const text of ['/undo', ' /UNDO ', '/Undo\n']) assert.equal(isUndoRequest(text), true, JSON.stringify(text))
+  for (const text of ['undo', '/undo the goblin', 'please /undo', '']) assert.equal(isUndoRequest(text), false, JSON.stringify(text))
+})
+
 test('idle runs out at the limit, not before', () => {
   assert.equal(idleExpired(0, 999, 1000), false)
   assert.equal(idleExpired(0, 1000, 1000), true)
@@ -59,4 +87,27 @@ test('core’s answer: carry on, leave, hold, or a fault', () => {
   for (const status of [401, 403, 410]) assert.equal(courierVerdict(status), 'leave')
   assert.equal(courierVerdict(409), 'hold')
   for (const status of [null, 400, 429, 500, 502]) assert.equal(courierVerdict(status), 'fault')
+})
+
+test('a persona whispers the GM who spoke and the other GMs, each once, and never a platform user', () => {
+  assert.deepEqual(personaRecipients(HUMAN, [HUMAN, 'GamemasterUser01', SERVICE_GM, SELF, OTHER_PERSONA]), [HUMAN, 'GamemasterUser01'])
+  assert.deepEqual(personaRecipients(null, [SERVICE_GM, 'GamemasterUser01']), ['GamemasterUser01'])
+  assert.deepEqual(personaRecipients(null, [SERVICE_GM, OTHER_PERSONA]), [])
+})
+
+test('of the whispers sent while it joined, the persona takes up a GM’s it has not relayed, oldest first, at most a few', () => {
+  const whisper = (messageId, timestamp, over = {}) => ({ messageId, authorId: HUMAN, authorRole: 4, whisper: [SELF], content: 'hi', timestamp, ...over })
+  const found = [
+    whisper('fourth', 50),
+    whisper('first', 10),
+    whisper('fromPlayer', 5, { authorRole: 1 }),
+    whisper('fromServiceGm', 6, { authorId: SERVICE_GM }),
+    whisper('toAnother', 7, { whisper: [OTHER_PERSONA] }),
+    whisper('relayed', 8),
+    whisper('second', 20),
+    whisper('third', 40),
+  ]
+  const taken = catchUpWhispers(found, SELF, new Set(['relayed'])).map((m) => m.messageId)
+  assert.deepEqual(taken, ['first', 'second', 'third', 'fourth'].slice(0, CATCH_UP_LIMIT))
+  assert.deepEqual(catchUpWhispers([], SELF, new Set()), [])
 })

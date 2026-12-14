@@ -1,10 +1,11 @@
 /**
  * The persona driver's judgments, kept apart from the browser and the network so each is tested on its own
- * (persona-rules.test.mjs): what is addressed to the persona, whether a human GM is there for it to act beside and when
- * it leaves for want of one, when it has been idle too long, and what core's answer tells it to do.
+ * (persona-rules.test.mjs): what is addressed to the persona and by whom, which whispers sent while it joined it takes
+ * up, whether a human GM is there for it to act beside and when it leaves for want of one, when it has been idle too long,
+ * and what core's answer tells it to do.
  */
 
-/** Foundry's Assistant GM role: a human at Assistant or Gamemaster is a GM the persona acts beside. */
+/** Foundry's Assistant GM role: a human at Assistant or Gamemaster is a GM, whom the persona acts beside and for. */
 export const ASSISTANT_ROLE = 3
 
 /** How long the persona waits, once it finds no human GM in its world, before it looks again and leaves: past a GM's page reload. */
@@ -41,6 +42,39 @@ export function gmGone(sinceMs, nowMs) {
 export function isAddressedTo(message, selfId) {
   if (!message?.authorId || message.authorId === selfId || isPlatformUser(message.authorId)) return false
   return Array.isArray(message.whisper) && message.whisper.includes(selfId)
+}
+
+/** Whether a message addressed to the persona ({ authorId, authorRole, whisper }) comes from a GM of the world. */
+export function isGmRequest(message, selfId) {
+  return isAddressedTo(message, selfId) && Number(message.authorRole) >= ASSISTANT_ROLE
+}
+
+/** How many of the whispers that reached the world while the driver joined, before its page listened to chat, it takes up. */
+export const CATCH_UP_LIMIT = 3
+
+/**
+ * Of the whispers that reached the world while the driver joined (`found`, each as the chat hook hands one over, with its
+ * `timestamp`), the ones it takes up: a GM's, to it, not relayed already (`relayed`, by message id), oldest first, at most
+ * CATCH_UP_LIMIT.
+ */
+export function catchUpWhispers(found, selfId, relayed) {
+  return found
+    .filter((m) => isGmRequest(m, selfId) && !relayed.has(m.messageId))
+    .sort((a, b) => Number(a.timestamp) - Number(b.timestamp))
+    .slice(0, CATCH_UP_LIMIT)
+}
+
+/**
+ * Whom a persona's message is whispered to: the GM who spoke to it (null when none did) and the world's other GMs
+ * (`gmIds`), people only. Never the service-GM, the persona itself or another persona.
+ */
+export function personaRecipients(speakerUserId, gmIds) {
+  return [...new Set([speakerUserId, ...gmIds])].filter((id) => id && !isPlatformUser(id))
+}
+
+/** Whether a message's text asks the persona to undo its last turn's changes, which the driver does without core. */
+export function isUndoRequest(text) {
+  return String(text).trim().toLowerCase() === '/undo'
 }
 
 export function idleExpired(lastActivityMs, nowMs, idleMs) {

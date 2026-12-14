@@ -75,8 +75,9 @@ docker run --rm -p 30000:30000 -v "$PWD/data:/data" cfg-server-foundryvtt:local
 container `foundry-service-gm-launcher.ts` spawns, and each launch runs the
 published release its install is pinned to, by digest — so a release reaches users
 without a deploy. The same image runs a bot persona's driver (`persona-driver.mjs`)
-when a GM brings a persona into a world; only its rules are tested
-(`agent/persona-rules.test.mjs`), and nothing drives it against a real world.
+when a GM brings a persona into a world. Its rules, its turns and its tools are tested
+against a stand-in for Foundry (`npm run test:agent`); nothing drives it against a real
+world.
 
 The guards, and it is worth knowing what each does **not** cover:
 
