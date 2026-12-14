@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/**
+ * A bot persona's driver: a long-lived headless client the platform starts beside a Foundry container when a GM of the
+ * world brings the persona in. It signs in as the persona's own Foundry user and relays each chat message whispered to
+ * it to the platform's persona courier, from this process and never from the page. No skill answers yet, so the persona
+ * says and does nothing; the model and its key stay with the platform.
+ *
+ * It acts only while a human GM (an Assistant or a Gamemaster) is connected (persona-rules.mjs), and the platform checks
+ * again. It leaves at the first heartbeat that finds no human GM in the world and none back GM_ABSENT_GRACE_MS later,
+ * after IDLE_MS with nothing whispered to it, when the courier says its token, seat or world is gone, or after
+ * MAX_MISSED_BEATS heartbeats with its world's socket down or the courier silent. It never POSTs /quit (that stops the
+ * world for everyone); it closes its browser.
+ *
+ * Config is the launcher's env. CORE_API_KEY is a token for the courier routes alone.
+ */
+import { joinWorld, launchDriverBrowser } from './foundry-join.mjs'
+import { GM_ABSENT_GRACE_MS, courierVerdict, gmAbsentSince, gmGone, humanGmActive, idleExpired, isAddressedTo } from './persona-rules.mjs'
+
+const env = (k, d) => process.env[k] ?? d
+const FOUNDRY_URL = env('FOUNDRY_URL', '').replace(/\/$/, '')
+const USERID = env('PERSONA_USERID')
+const PASSWORD = env('PERSONA_PASSWORD')
+const CORE_API_URL = env('CORE_API_URL', '').replace(/\/$/, '')
+const CORE_API_KEY = env('CORE_API_KEY', '')
+const IDLE_MS = Number(env('IDLE_MS', String(20 * 60_000)))
+const HEARTBEAT_MS = Number(env('HEARTBEAT_MS', '60000'))
+const REQUEST_TIMEOUT_MS = 20_000
+const MAX_MISSED_BEATS = 5
+/** The courier's bound on a message; a longer one is cut, not dropped. */
+const MAX_TURN_CONTENT = 4000
+
+if (!FOUNDRY_URL || !USERID || !PASSWORD || !CORE_API_URL || !CORE_API_KEY || !(IDLE_MS > 0) || !(HEARTBEAT_MS > 0)) {
+  console.error('persona driver: missing env (need FOUNDRY_URL, PERSONA_USERID, PERSONA_PASSWORD, CORE_API_URL, CORE_API_KEY)')
+  process.exit(2)
+}
+
+/** One POST to the courier: its status and data, or a null status when it did not answer. Never resent. */
+async function courier(path, body = {}) {
+  try {
+    const res = await fetch(`${CORE_API_URL}/api/v1/foundry/persona-driver/${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${CORE_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    const json = res.ok ? await res.json().catch(() => null) : null
+    return { status: res.status, data: json?.data ?? null }
+  } catch {
+    return { status: null, data: null }
+  }
+}
+
+/** In the page, once per document: hand each chat message this user receives to the driver. */
+function forwardChatMessages() {
+  if (globalThis.cfgPersonaHooked) return
+  globalThis.cfgPersonaHooked = true
+  globalThis.Hooks.on('createChatMessage', (message) => {
+    globalThis.cfgPersonaChat({
+      messageId: message.id,
+      authorId: message.author?.id ?? message.user?.id ?? null,
+      whisper: Array.from(message.whisper ?? []),
+      content: String(message.content ?? ''),
+    })
+  })
+}
+
+/** In the page: whether the world's socket is up, and who is connected. */
+function worldState() {
+  const game = globalThis.game
+  return {
+    connected: game?.ready === true && game.socket?.connected !== false,
+    activeUsers: (game?.users?.filter((u) => u.active) ?? []).map((u) => ({ id: u.id, role: u.role })),
+  }
+}
+
+let leaving = null
+let wake = () => {}
+function leave(reason) {
+  leaving ??= reason
+  wake()
+}
+const nap = (ms) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    wake = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+  })
+process.on('SIGTERM', () => leave('stopped by the platform'))
+
+let lastActivity = Date.now()
+let turns = Promise.resolve()
+
+/** A message whispered to the persona: relayed while a human GM is in the world, and answered by nothing yet. */
+async function takeTurn(page, message) {
+  lastActivity = Date.now()
+  if (!message.content.trim()) return
+  const { activeUsers } = await page.evaluate(worldState)
+  if (!humanGmActive(activeUsers, USERID)) {
+    console.log(`persona driver: message ${message.messageId} held: no human GM in the world`)
+    return
+  }
+  const turn = { messageId: message.messageId, speakerUserId: message.authorId, content: message.content.slice(0, MAX_TURN_CONTENT) }
+  const { status, data } = await courier('turns', turn)
+  const verdict = courierVerdict(status)
+  if (verdict === 'leave') return leave(`the courier answered ${status} to a message`)
+  if (verdict !== 'ok') {
+    console.log(`persona driver: message ${message.messageId} not relayed (${verdict}, ${status ?? 'no answer'})`)
+    return
+  }
+  const actions = Array.isArray(data?.actions) ? data.actions : []
+  if (actions.length > 0) console.warn(`persona driver: ${actions.length} action(s) of a kind it does not know, ignored`)
+}
+
+const browser = await launchDriverBrowser()
+let code = 0
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+  const page = await ctx.newPage()
+  page.on('close', () => leave('its page closed'))
+  page.on('crash', () => leave('its page crashed'))
+  await page.exposeFunction('cfgPersonaChat', (message) => {
+    if (!isAddressedTo(message, USERID)) return
+    turns = turns.then(() => takeTurn(page, message)).catch((err) => console.warn(`persona driver: a message failed: ${err?.message ?? err}`))
+  })
+
+  await joinWorld(page, { foundryUrl: FOUNDRY_URL, userId: USERID, password: PASSWORD })
+  const ready = () => page.waitForFunction((id) => globalThis.game?.ready === true && globalThis.game.user?.id === id, USERID, { timeout: 90_000 })
+  await ready()
+  await page.evaluate(forwardChatMessages)
+  // A world that reloads its clients (a setting that asks for it) gets the hook again once it is ready.
+  page.on('load', () => {
+    ready()
+      .then(() => page.evaluate(forwardChatMessages))
+      .catch(() => {})
+  })
+  console.log(`persona driver: ${USERID} is in the world`)
+
+  let missed = 0
+  let gmAbsent = null
+  while (!leaving) {
+    if (idleExpired(lastActivity, Date.now(), IDLE_MS)) {
+      leave('nothing was whispered to it')
+      break
+    }
+    const state = await page.evaluate(worldState).catch(() => ({ connected: false, activeUsers: [] }))
+    gmAbsent = gmAbsentSince(gmAbsent, state, USERID, Date.now())
+    if (gmGone(gmAbsent, Date.now())) {
+      leave('no human GM is in the world')
+      break
+    }
+    const { status } = await courier('heartbeat')
+    const verdict = courierVerdict(status)
+    if (verdict === 'leave') {
+      leave(`the courier answered ${status} to its heartbeat`)
+      break
+    }
+    missed = verdict === 'ok' && state.connected ? 0 : missed + 1
+    if (missed >= MAX_MISSED_BEATS) leave('its world or the courier stopped answering')
+    else await nap(gmAbsent === null ? HEARTBEAT_MS : GM_ABSENT_GRACE_MS)
+  }
+} catch (err) {
+  console.error('persona driver failed:', err?.message ?? err)
+  code = 1
+} finally {
+  await turns.catch(() => {})
+  console.log(`persona driver: ${USERID} leaves: ${leaving ?? 'it failed'}`)
+  await browser.close().catch(() => {})
+}
+process.exit(code)

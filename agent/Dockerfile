@@ -3,6 +3,10 @@
 # when a live world has invited players but no human GM connected. Kept OFF the
 # wrapper image; launched on demand, reaped on exit (AutoRemove).
 #
+# The same image carries a bot persona's driver (persona-driver.mjs), which the
+# platform starts with that script as its entrypoint when a persona is brought
+# into a world, and only from an image with the persona-driver label below.
+#
 # Chromium-ONLY on a slim Node base — NOT the full mcr.microsoft.com/playwright
 # image, which also ships Firefox + WebKit (the real on-disk delta is ~848MB ->
 # ~650MB). Uses Playwright's OWN bundled Chromium. The hand-picked apt libs are
@@ -47,10 +51,11 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && npx playwright install chromium \
  && rm -rf /root/.npm
 
-COPY driver.mjs drain.mjs ./
+COPY driver.mjs drain.mjs foundry-join.mjs persona-driver.mjs persona-rules.mjs ./
 
 # Non-root (defense in depth — this session is role-4 and loads arbitrary
 # world/module JS). The browsers live in /ms-playwright (world-readable).
 USER node
 
+LABEL com.crit-fumble.persona-driver="1"
 ENTRYPOINT ["node", "driver.mjs"]

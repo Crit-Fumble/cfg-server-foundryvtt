@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "One-shot headless service-GM that drains the runtime-provision queue when no human GM is connected",
+  "description": "Headless Foundry clients: the one-shot service-GM that drains the runtime-provision queue, and a bot persona's driver",
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@playwright/test": "1.65.1"

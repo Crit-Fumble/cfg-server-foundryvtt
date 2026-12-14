@@ -26,8 +26,8 @@
  * derived password); the on-disk User doc was bootstrapped offline at world pre-launch
  * (ensureServiceGmUser). CORE_API_KEY is a short-lived token bound to this installation.
  */
-import { chromium } from '@playwright/test'
 import { drainItem } from './drain.mjs'
+import { joinWorld, launchDriverBrowser } from './foundry-join.mjs'
 
 const env = (k, d) => process.env[k] ?? d
 const FOUNDRY_URL = env('FOUNDRY_URL', '').replace(/\/$/, '') // e.g. http://localhost:30000/servers/foundryvtt/<slug>
@@ -61,33 +61,14 @@ async function core(path, init = {}) {
 
 const queuePath = `/api/v1/installations/${encodeURIComponent(INSTALLATION_ID)}/foundry/pending-provisions`
 
-const launchOpts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] }
-// CHROMIUM_PATH lets a slim image point at a SYSTEM chromium and skip Playwright's bundled one.
-if (process.env.CHROMIUM_PATH) launchOpts.executablePath = process.env.CHROMIUM_PATH
-const browser = await chromium.launch(launchOpts)
+const browser = await launchDriverBrowser()
 
 let code = 1
 try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } })
   const page = await ctx.newPage()
 
-  // /join handshake as the service-GM (page.request shares the context cookie jar).
-  await page.request.get(`${FOUNDRY_URL}/join`)
-  // Both id keys: Foundry <= 14.363 reads `userid`, >= 14.367 reads `userId` (core-server's own
-  // join, foundry-player-session.ts, sends both for the same reason).
-  // `Sec-Fetch-Site`: Foundry 14.368+ answers 400 "The request could not be processed." to a POST
-  // that has neither a same-origin Sec-Fetch-Site nor a matching Origin, before /join runs. A
-  // request from this process carries neither, so it states one, as core-server's joins do (cs#438).
-  const r = await page.request.post(`${FOUNDRY_URL}/join`, {
-    form: { action: 'join', userid: USERID, userId: USERID, password: PASSWORD },
-    headers: { 'Sec-Fetch-Site': 'same-origin', Accept: 'application/json, text/html' },
-  })
-  const body = await r.text()
-  if (!/LoginSuccess|"status"\s*:\s*"success"/.test(body)) {
-    throw new Error(`/join rejected the service-GM credential: ${body.slice(0, 160)}`)
-  }
-
-  await page.goto(`${FOUNDRY_URL}/game`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await joinWorld(page, { foundryUrl: FOUNDRY_URL, userId: USERID, password: PASSWORD })
   await page.waitForFunction(() => globalThis.game?.ready === true && globalThis.game.user?.isGM === true, undefined, {
     timeout: 90_000,
   })
