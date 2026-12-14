@@ -4,6 +4,7 @@ import {
   CATCH_UP_LIMIT,
   GM_ABSENT_GRACE_MS,
   catchUpWhispers,
+  commandOf,
   courierVerdict,
   gmAbsentSince,
   gmGone,
@@ -12,7 +13,6 @@ import {
   isAddressedTo,
   isGmRequest,
   isPlatformUser,
-  isUndoRequest,
   personaRecipients,
 } from './persona-rules.mjs'
 
@@ -72,9 +72,17 @@ test('the persona acts on a whisper from an Assistant GM or a Gamemaster, and no
   assert.equal(isGmRequest({ authorId: HUMAN, authorRole: 4, whisper: [] }, SELF), false, 'a GM’s public message')
 })
 
-test('only /undo, alone, asks for an undo', () => {
-  for (const text of ['/undo', ' /UNDO ', '/Undo\n']) assert.equal(isUndoRequest(text), true, JSON.stringify(text))
-  for (const text of ['undo', '/undo the goblin', 'please /undo', '']) assert.equal(isUndoRequest(text), false, JSON.stringify(text))
+test('only /undo, /hold or /resume, alone, is a command the driver runs itself', () => {
+  for (const [text, command] of [
+    ['/undo', 'undo'],
+    [' /UNDO ', 'undo'],
+    ['/Undo\n', 'undo'],
+    ['/hold', 'hold'],
+    ['/Resume', 'resume'],
+  ]) {
+    assert.equal(commandOf(text), command, JSON.stringify(text))
+  }
+  for (const text of ['undo', '/undo the goblin', 'please /undo', '/hold on', '/attack', '/', '']) assert.equal(commandOf(text), null, JSON.stringify(text))
 })
 
 test('idle runs out at the limit, not before', () => {

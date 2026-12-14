@@ -1,12 +1,14 @@
 /**
  * A stand-in for the parts of a Foundry world's page a persona's driver uses, for the driver's tests: users, compendiums
- * and their indexes, world documents, scenes with tokens, lights, notes and walls, chat messages and the server's copy of
- * them (`ChatMessage.database.get`), the server's clock (`game.time.serverTime`), `fromUuid` and `DOMParser`. `install()` puts it on `globalThis` as the page's globals, so the drivers' in-page functions run against it
- * as `page.evaluate` runs them in a world; `uninstall()` takes it away. Nothing renders, and nothing checks permissions.
+ * and their indexes, world documents, scenes with tokens, lights, notes and walls, fights and their combatants, chat
+ * messages and rolls and the server's copy of the messages (`ChatMessage.database.get`), the server's clock
+ * (`game.time.serverTime`), `fromUuid`, `Hooks` and `DOMParser`. `install()` puts it on `globalThis` as the page's globals,
+ * so the drivers' in-page functions run against it as `page.evaluate` runs them in a world; `uninstall()` takes it away.
+ * `drawCanvas()` stands in for a drawn scene and its walls. Nothing renders, and nothing checks permissions.
  */
 
 /** Foundry's collections are Maps that iterate their values. */
-class Collection extends Map {
+export class Collection extends Map {
   [Symbol.iterator]() {
     return this.values()
   }
@@ -25,6 +27,13 @@ class Collection extends Map {
 }
 
 const SQUARE_GRID = { type: 1, size: 100, distance: 5, units: 'ft' }
+const GLOBALS = ['game', 'fromUuid', 'JournalEntry', 'ChatMessage', 'DOMParser', 'Roll', 'Hooks', 'canvas', 'CONFIG']
+
+/** Whether segment ab crosses segment pq. */
+function crosses(a, b, p, q) {
+  const side = (o, s, t) => Math.sign((s.x - o.x) * (t.y - o.y) - (s.y - o.y) * (t.x - o.x))
+  return side(a, b, p) !== side(a, b, q) && side(p, q, a) !== side(p, q, b)
+}
 
 let serial = 0
 const newId = () => `StandIn${String(++serial).padStart(9, '0')}`
@@ -67,9 +76,15 @@ export function standInWorld() {
     journal: new Collection(),
     scenes: new Collection(),
     messages: new Collection(),
+    combats: new Collection(),
     /** Every document created, updated or deleted, in order: `{ op, uuid, data }`. */
     log: [],
+    /** The totals the next rolls come to, in order. */
+    dice: [],
+    /** The persona's targets, as the canvas last marked them. */
+    targets: [],
   }
+  const hooks = []
 
   function register(doc) {
     registry.set(doc.uuid, doc)
@@ -93,6 +108,11 @@ export function standInWorld() {
       toObject() {
         return plain(this)
       },
+      /** Foundry's permission test, from `ownership` alone: a GM passes every one. */
+      testUserPermission(user, permission) {
+        const level = typeof permission === 'number' ? permission : { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 }[permission]
+        return user.isGM || (this.ownership?.[user.id] ?? this.ownership?.default ?? 0) >= level
+      },
       async update(change) {
         for (const [path, value] of Object.entries(change)) setPath(this, path, value)
         world.log.push({ op: 'update', uuid: this.uuid, data: change })
@@ -106,7 +126,12 @@ export function standInWorld() {
       },
     }
     if (documentName === 'Actor') {
-      doc.items = new Collection((data.items ?? []).map((i) => [i.name, i]))
+      doc.items = new Collection()
+      for (const item of data.items ?? []) {
+        const made = makeDoc('Item', item, { parent: doc, collection: doc.items })
+        doc.items.set(made.id, made)
+      }
+      doc.statuses = new Set(Array.isArray(data.statuses) ? data.statuses : [])
       doc.getTokenDocument = async (over) => ({ toObject: () => ({ name: doc.name, actorId: id, disposition: -1, flags: {}, ...over }) })
     }
     if (documentName === 'JournalEntry') {
@@ -166,6 +191,14 @@ export function standInWorld() {
     scene.notes = new Collection()
     scene.walls = new Collection()
     const embedded = { Token: scene.tokens, AmbientLight: scene.lights, Note: scene.notes, Wall: scene.walls }
+    const measurePath = (points) => {
+      let squares = 0
+      for (let i = 1; i < points.length; i++) {
+        squares += Math.max(Math.abs(points[i].x - points[i - 1].x), Math.abs(points[i].y - points[i - 1].y)) / scene.grid.size
+      }
+      return { distance: squares * scene.grid.distance }
+    }
+    Object.defineProperty(scene.grid, 'measurePath', { value: measurePath })
     scene.createEmbeddedDocuments = async (type, datas) =>
       datas.map((data) => {
         const doc = makeDoc(type, data, { parent: scene, collection: embedded[type] })
@@ -178,8 +211,44 @@ export function standInWorld() {
     return scene
   }
 
+  /** A fight on `scene`, its combatants `{ tokenId, initiative, flags?, defeated? }` in turn order by initiative. */
+  function addCombat({ scene, entries, round = 1, turn = 0 }) {
+    const combat = makeDoc('Combat', { round, turn, active: true, flags: {} }, { collection: world.combats })
+    combat.scene = scene
+    combat.combatants = new Collection()
+    for (const entry of entries) {
+      const token = scene.tokens.get(entry.tokenId)
+      const data = { tokenId: entry.tokenId, name: token?.name, initiative: entry.initiative, defeated: entry.defeated === true, flags: entry.flags ?? {} }
+      const combatant = makeDoc('Combatant', data, { parent: combat, collection: combat.combatants })
+      combatant.token = token ?? null
+      combatant.actor = token?.actor ?? null
+      combat.combatants.set(combatant.id, combatant)
+    }
+    const byInitiative = (a, b) => (b.initiative ?? -Infinity) - (a.initiative ?? -Infinity) || a.id.localeCompare(b.id)
+    Object.defineProperties(combat, {
+      turns: { get: () => combat.combatants.contents.sort(byInitiative) },
+      combatant: { get: () => combat.turns[combat.turn] ?? null },
+      started: { get: () => combat.round > 0 },
+    })
+    combat.nextTurn = () => combat.update(combat.turn + 1 >= combat.turns.length ? { round: combat.round + 1, turn: 0 } : { turn: combat.turn + 1 })
+    world.combats.set(combat.id, combat)
+    return combat
+  }
+
+  /** The scene drawn on the persona's canvas, with walls (`[[{x, y}, {x, y}], ...]`) that block sight and movement. */
+  function drawCanvas(scene, walls = []) {
+    const testCollision = (from, to) => walls.some(([p, q]) => crosses(from, to, p, q))
+    globalThis.canvas = { ready: true, scene, tokens: { setTargets: (ids) => (world.targets = [...ids]) } }
+    globalThis.CONFIG = { Canvas: { polygonBackends: { move: { testCollision }, sight: { testCollision } } } }
+  }
+
+  /** Calls each handler of a hook, as Foundry does when it fires. */
+  function fire(name, ...args) {
+    for (const [hook, fn] of hooks) if (hook === name) fn(...args)
+  }
+
   /** `serverAheadMs`: how far the server's clock runs ahead of this machine's. */
-  function install({ selfId, serverAheadMs = 0 }) {
+  function install({ selfId, serverAheadMs = 0, system = { id: 'dnd5e', primaryTokenAttribute: 'attributes.hp' } }) {
     const self = world.users.get(selfId)
     globalThis.game = {
       time: {
@@ -187,6 +256,8 @@ export function standInWorld() {
           return Date.now() + serverAheadMs
         },
       },
+      system,
+      combats: world.combats,
       user: self,
       users: world.users,
       packs: world.packs,
@@ -225,7 +296,21 @@ export function standInWorld() {
           return index ? found.map((m) => Object.fromEntries(indexFields.map((field) => [field, m[field]]))) : found
         },
       },
+      getSpeaker: ({ token }) => ({ scene: token?.parent?.id ?? null, token: token?.id ?? null, actor: token?.actor?.id ?? null, alias: token?.name ?? null }),
     }
+    globalThis.Roll = class {
+      constructor(formula) {
+        this.formula = formula
+      }
+      async evaluate() {
+        this.total = world.dice.shift() ?? 1
+        return this
+      }
+      toMessage(data) {
+        return globalThis.ChatMessage.create({ ...data, rolls: [{ formula: this.formula, total: this.total }] })
+      }
+    }
+    globalThis.Hooks = { on: (name, fn) => hooks.push([name, fn]) }
     globalThis.DOMParser = class {
       parseFromString(html) {
         let text = ''
@@ -241,10 +326,10 @@ export function standInWorld() {
   }
 
   function uninstall() {
-    for (const name of ['game', 'fromUuid', 'JournalEntry', 'ChatMessage', 'DOMParser']) delete globalThis[name]
+    for (const name of GLOBALS) delete globalThis[name]
   }
 
-  return { world, addUser, addMessage, addPack, addWorldDoc, addScene, install, uninstall }
+  return { world, addUser, addMessage, addPack, addWorldDoc, addScene, addCombat, drawCanvas, fire, install, uninstall }
 }
 
 /** `io.inPage` as `page.evaluate` runs it: the function with its one argument, against the installed globals. */

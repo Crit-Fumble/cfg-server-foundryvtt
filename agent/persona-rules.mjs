@@ -1,8 +1,8 @@
 /**
  * The persona driver's judgments, kept apart from the browser and the network so each is tested on its own
  * (persona-rules.test.mjs): what is addressed to the persona and by whom, which whispers sent while it joined it takes
- * up, whether a human GM is there for it to act beside and when it leaves for want of one, when it has been idle too long,
- * and what core's answer tells it to do.
+ * up, which commands it runs itself, whether a human GM is there for it to act beside and when it leaves for want of one,
+ * when it has been idle too long, and what core's answer tells it to do.
  */
 
 /** Foundry's Assistant GM role: a human at Assistant or Gamemaster is a GM, whom the persona acts beside and for. */
@@ -72,9 +72,13 @@ export function personaRecipients(speakerUserId, gmIds) {
   return [...new Set([speakerUserId, ...gmIds])].filter((id) => id && !isPlatformUser(id))
 }
 
-/** Whether a message's text asks the persona to undo its last turn's changes, which the driver does without core. */
-export function isUndoRequest(text) {
-  return String(text).trim().toLowerCase() === '/undo'
+/** The commands a GM whispers that the driver runs itself, without core: undo the last turn, hold or resume its combatants. */
+export const DRIVER_COMMANDS = ['undo', 'hold', 'resume']
+
+/** The driver command a message's text is (`undo`, `hold`, `resume`), alone on its line; or null for anything else. */
+export function commandOf(text) {
+  const match = /^\/([a-z]+)$/.exec(String(text).trim().toLowerCase())
+  return match && DRIVER_COMMANDS.includes(match[1]) ? match[1] : null
 }
 
 export function idleExpired(lastActivityMs, nowMs, idleMs) {

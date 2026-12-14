@@ -51,8 +51,9 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && npx playwright install chromium \
  && rm -rf /root/.npm
 
-COPY driver.mjs drain.mjs foundry-join.mjs persona-driver.mjs persona-rules.mjs persona-turn.mjs persona-chat.mjs ./
-COPY persona-tools/run.mjs persona-tools/read.mjs persona-tools/write.mjs persona-tools/undo.mjs ./persona-tools/
+COPY driver.mjs drain.mjs foundry-join.mjs persona-driver.mjs persona-rules.mjs persona-turn.mjs persona-chat.mjs persona-combat.mjs ./
+COPY persona-tools/run.mjs persona-tools/read.mjs persona-tools/write.mjs persona-tools/undo.mjs persona-tools/combat.mjs ./persona-tools/
+COPY persona-combat/state.mjs persona-combat/common.mjs persona-combat/dnd5e.mjs persona-combat/generic.mjs persona-combat/movement.mjs ./persona-combat/
 
 # Non-root (defense in depth — this session is role-4 and loads arbitrary
 # world/module JS). The browsers live in /ms-playwright (world-readable).
