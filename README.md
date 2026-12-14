@@ -58,6 +58,13 @@ does and does not prove; the Dockerfile header explains the ffmpeg addition.
 **Why own it at all:** consolidation — one repo for Foundry server-side complexity + a
 clean, deterministic Playwright e2e environment for testing + feature work.
 
+## Foundry licenses
+
+Every server Crit-Fumble hosts runs on its host's own Foundry license. Before a new server starts, the host enters
+their license key and confirms it is theirs; a server already running is not stopped for it, and its host is asked at
+its next start. The key reaches this image once, as felddy's `FOUNDRY_LICENSE_KEY`, and felddy keeps the activation in
+the server's own `Config/license.json`. The platform stores no key, and one key runs one server at a time.
+
 ## Build & run
 
 ```bash
