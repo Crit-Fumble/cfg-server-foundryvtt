@@ -35,6 +35,14 @@ describe('noteText', () => {
     expect(noteText(null)).toBeNull()
   })
 
+  it("tells a party's player that a party with no lead GM is not saved, naming the party plainly", () => {
+    expect(noteText({ party: 'Wanderers', note: 'no-party-gm' })).toBe(
+      'Wanderers has no lead GM, so nothing of the party is saved from this world until one is assigned.',
+    )
+    expect(noteText({ party: '', note: 'no-party-gm' })).toMatch(/^Your party /)
+    expect(noteText({ party: '<b>x</b>', note: 'no-party-gm' })).not.toContain('<')
+  })
+
   it('names an unnamed character plainly, and never lets a name carry markup', () => {
     expect(noteText({ character: '', note: 'not-written' })).toMatch(/^Your character /)
     expect(noteText({ character: '<img src=x onerror=alert(1)>', note: 'not-written' })).not.toContain('<')

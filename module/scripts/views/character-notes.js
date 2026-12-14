@@ -1,7 +1,8 @@
 /**
  * What each player should know about their platform character when the world is ready (cs#1167): it is open in
  * another world, so changes here are not saved to its sheet; it came in without items or effects that need modules
- * this world does not have; or it could not be brought in from its sheet this time.
+ * this world does not have; or it could not be brought in from its sheet this time. And about their party: it has no
+ * lead GM, so the platform saves nothing of it from the world until one is assigned.
  *
  * core-server writes the notes into the world setting `characterNotes` while the world is offline, keyed by Foundry
  * user, with the time of that launch. Every client gets world settings, so the notes hold names and counts only, and
@@ -37,6 +38,10 @@ export function noteText(note) {
     }
     case 'not-written':
       return `${name} could not be brought in from their sheet this time.`
+    case 'no-party-gm': {
+      const party = typeof note.party === 'string' && note.party ? escape(note.party) : 'Your party'
+      return `${party} has no lead GM, so nothing of the party is saved from this world until one is assigned.`
+    }
     default:
       return null
   }
