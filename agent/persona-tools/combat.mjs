@@ -2,7 +2,8 @@
  * A GM's tools for a fight, in a whispered turn: describe the fight on the scene the GM views, and hand the persona
  * combatants to run ("take the goblins") or take them back. Handing one over sets the flag
  * `flags[MODULE_ID].assignedTo` on its combatant to the persona's Foundry user; on that combatant's turns the driver plays
- * it (persona-combat.mjs). A player's character is never handed over, and is described with its player's screen name.
+ * it (persona-combat.mjs). A player's character is never handed over, and is described with its player's screen name,
+ * which core drops with the character's name unless that player let personas read their characters.
  * Undoing a hand-over puts each flag back while nothing has changed it since.
  */
 import { MODULE_ID } from '../persona-chat.mjs'

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { runToolCall } from './run.mjs'
-import { rankMatches } from './read.mjs'
+import { TABLE_CAPS, playerTableInPage, rankMatches } from './read.mjs'
 import { inPage, standInWorld } from '../foundry-stand-in.test-helper.mjs'
 
 const SELF = 'zzzz0123456789ab'
@@ -99,6 +99,29 @@ test('reading an actor gives its stats as text, its HTML read as text, and the i
   assert.ok(lines.includes('attributes.ac.flat: 15'))
   assert.ok(lines.includes('details.biography.value: Small and sly.'))
   assert.ok(lines.includes('Items: Scimitar (weapon)'))
+})
+
+test('a world document read names the players who own it, and a compendium entry none', async () => {
+  const PLAYER = 'PlayerUser000001'
+  stand.addUser({ id: PLAYER, name: 'Kara', role: 1 })
+  const mira = stand.addWorldDoc('Actor', { name: 'Mira', type: 'character', ownership: { default: 0, [PLAYER]: 3 }, system: {} })
+  const map = stand.addWorldDoc('Actor', { name: 'Old Map', type: 'npc', ownership: { default: 2 }, system: {} })
+  assert.deepEqual((await run('read_document', { uuid: mira.uuid })).outcome.owners, [PLAYER])
+  assert.deepEqual((await run('read_document', { uuid: map.uuid })).outcome.owners, [], 'observing is not owning')
+  assert.deepEqual((await run('read_document', { uuid: goblin.uuid })).outcome.owners, [])
+})
+
+test('the player table lists each actor a player owns, every name it shows by, and the players', async () => {
+  const PLAYER = 'PlayerUser000001'
+  stand.addUser({ id: PLAYER, name: 'Kara', role: 1 })
+  const mira = stand.addWorldDoc('Actor', { name: 'Mira Vale', type: 'character', ownership: { default: 0, [PLAYER]: 3 }, system: {} })
+  stand.addWorldDoc('Actor', { name: 'Goblin', type: 'npc', ownership: { default: 0 }, system: {} })
+  const cave = stand.addScene({ name: 'Cave' })
+  await cave.createEmbeddedDocuments('Token', [{ name: 'The Grey', actorId: mira.id, x: 0, y: 0 }])
+  assert.deepEqual(await inPage(playerTableInPage, TABLE_CAPS), {
+    players: [{ actorId: mira.id, owners: [PLAYER], names: ['Mira Vale', 'The Grey'] }],
+    users: [{ id: PLAYER, name: 'Kara' }],
+  })
 })
 
 test('reading a rule shows the pages that mention it, and names every page', async () => {

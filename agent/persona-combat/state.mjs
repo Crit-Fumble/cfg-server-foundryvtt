@@ -3,9 +3,10 @@
  * the persona's Foundry user. It is the shape cfg-core-server's courier takes for a combat turn (`CombatState`): the
  * combatant's own sheet and actions, and the visible tokens of its scene, nearest first, with distance and cover.
  *
- * A player's character goes by its name and the screen name of the player who owns it (a non-GM user with owner
- * permission, the one whose character it is first), with the game state every token carries and nothing else of its
- * sheet. The page also answers the turn's context for the driver alone: each token's name as the model and the GMs read
+ * A player's character goes by its name, the screen name of the player who owns it (a non-GM user with owner
+ * permission, the one whose character it is first) and the Foundry ids of every such owner, with the game state every
+ * token carries and nothing else of its sheet. Core replaces the name and drops the screen name unless every owner let
+ * personas read their characters. The page also answers the turn's context for the driver alone: each token's name as the model and the GMs read
  * it, a player's character's with its player's after it ("Mira (Kara)").
  */
 
@@ -97,6 +98,11 @@ export async function combatStateInPage({ combatId, combatantId, scope, selfId, 
     owners.sort((x, y) => Number(y.character?.id === a.id) - Number(x.character?.id === a.id) || String(x.id).localeCompare(String(y.id)))
     return owners.length > 0 ? String(owners[0].name).trim().slice(0, 120) || null : null
   }
+  const ownersOf = (a) =>
+    users
+      .filter((u) => !u.isGM && a.testUserPermission?.(u, 'OWNER') === true)
+      .map((u) => u.id)
+      .sort()
   const sceneTokens = Array.from(scene.tokens.contents ?? scene.tokens)
   const defeated = new Set(fighters.filter((c) => c.defeated).map((c) => c.tokenId ?? c.token?.id))
   const names = { [token.id]: token.name || actor.name }
@@ -119,7 +125,7 @@ export async function combatStateInPage({ combatId, combatantId, scope, selfId, 
       if (!t.actor.hasPlayerOwner) return { pc: false, name, ...facts }
       const player = playerOf(t.actor)
       if (player) names[t.id] = `${name} (${player})`
-      return { pc: true, name, player, ...facts }
+      return { pc: true, name, player, owners: ownersOf(t.actor), ...facts }
     })
     .sort((a, b) => a.distance - b.distance || a.tokenId.localeCompare(b.tokenId))
     .slice(0, maxTokens)

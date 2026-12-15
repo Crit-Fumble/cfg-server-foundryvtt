@@ -59,5 +59,5 @@ COPY persona-combat/state.mjs persona-combat/common.mjs persona-combat/dnd5e.mjs
 # world/module JS). The browsers live in /ms-playwright (world-readable).
 USER node
 
-LABEL com.crit-fumble.persona-driver="1"
+LABEL com.crit-fumble.persona-driver="2"
 ENTRYPOINT ["node", "driver.mjs"]

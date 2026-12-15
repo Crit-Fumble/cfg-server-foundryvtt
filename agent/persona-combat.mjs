@@ -20,6 +20,7 @@ import { DND5E_TOOLS } from './persona-combat/dnd5e.mjs'
 import { GENERIC_TOOLS } from './persona-combat/generic.mjs'
 import { SPEED_KEY, distanceAnswer, speedAnswerText, speedQuestion, systemSpeed } from './persona-combat/movement.mjs'
 import { MAX_ACTIONS, MAX_NEARBY, MAX_SPEED_FIELDS, MAX_SPEED_VISITS, combatStateInPage } from './persona-combat/state.mjs'
+import { TABLE_CAPS, playerTableInPage } from './persona-tools/read.mjs'
 
 /** Each game system with tools of its own, by its Foundry id; any other plays with the generic ones. */
 const SYSTEM_TOOLS = { dnd5e: DND5E_TOOLS }
@@ -89,7 +90,7 @@ export async function runCombatTurn(cue, io, { selfId, speedOf = () => undefined
   }
 
   const combat = { ...read.context, moved: 0, targets: [], rolls: {} }
-  const body = { systemId: read.systemId, combatantId: cue.combatantId, state: read.state }
+  const body = { systemId: read.systemId, combatantId: cue.combatantId, state: read.state, table: await io.inPage(playerTableInPage, TABLE_CAPS) }
   const relayed = await relayTurn({ path: 'combat-turns', body }, { speakerUserId: null, stamp: null, combat }, toolsFor(read.systemId), io)
   const { verdict, status, hold } = relayed
   if (verdict === 'leave' || (verdict === 'hold' && relayed.changes.length === 0)) return { verdict, status, posted: false }

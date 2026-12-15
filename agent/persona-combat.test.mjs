@@ -113,7 +113,7 @@ beforeEach(async () => {
 })
 afterEach(() => stand.uninstall())
 
-test('sends core the goblin’s sheet and the fight around it, each player’s character by its name and player alone', async () => {
+test('sends core the goblin’s sheet and the fight around it, each player’s character by its name, player and owners alone', async () => {
   await take(ok({ replyHtml: '<p>It waits.</p>' }))
   const [{ path, body }] = sent
   assert.equal(path, 'combat-turns')
@@ -148,8 +148,25 @@ test('sends core the goblin’s sheet and the fight around it, each player’s c
       ['Mirabel', 'Sam', 'enemy', 30, 'partial', 'hurt', 12, ['prone']],
     ],
   )
-  const pcFields = ['ac', 'conditions', 'cover', 'defeated', 'distance', 'hp', 'name', 'pc', 'player', 'side', 'square', 'tokenId']
+  const pcFields = ['ac', 'conditions', 'cover', 'defeated', 'distance', 'hp', 'name', 'owners', 'pc', 'player', 'side', 'square', 'tokenId']
   for (const pc of tokens.filter((x) => x.pc)) assert.deepEqual(Object.keys(pc).sort(), pcFields, 'nothing else of a player’s sheet')
+  assert.deepEqual(
+    tokens.filter((x) => x.pc).map((x) => [x.name, x.owners]),
+    [
+      ['Sir Reginald', [PLAYER]],
+      ['Mirabel', [OTHER_PLAYER]],
+    ],
+  )
+  const { players, users } = body.table
+  assert.deepEqual(
+    players.map((p) => [p.names, p.owners]),
+    [
+      [['Sir Reginald'], [PLAYER]],
+      [['Mirabel'], [OTHER_PLAYER]],
+    ],
+    'the world’s player characters, so core can keep out what their players have not let personas read',
+  )
+  assert.deepEqual(users.map((u) => u.id).sort(), [OTHER_PLAYER, PLAYER].sort())
   assert.ok(!JSON.stringify(body).includes('Lurker'), 'a hidden token reached core')
 })
 

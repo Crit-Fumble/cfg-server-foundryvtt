@@ -7,11 +7,15 @@
  * for the GM, and the steps that undo them, each naming its change. `/undo` never reaches core (`undoLastTurn`,
  * persona-tools/undo.mjs).
  *
+ * Each turn starts with the world's player characters and players (`playerTableInPage`), so core can keep out what a
+ * player has not let personas read.
+ *
  * `io.courier(path, body)` is one POST to the courier, answering `{ status, data }` (status null when core did not answer);
  * `io.inPage(fn, arg)` runs a function in the world's page. persona-turn.test.mjs runs both against stand-ins.
  */
 import { courierVerdict } from './persona-rules.mjs'
 import { MODULE_ID, personaMessageHtml, postPersonaMessage } from './persona-chat.mjs'
+import { TABLE_CAPS, playerTableInPage } from './persona-tools/read.mjs'
 import { GM_HELP_TOOLS, runToolCall } from './persona-tools/run.mjs'
 import { undoLastTurnInPage, undoText } from './persona-tools/undo.mjs'
 
@@ -79,7 +83,13 @@ export async function postTurnReply(relayed, speakerUserId, io) {
  */
 export async function runPersonaTurn(message, io) {
   const speakerUserId = message.authorId
-  const sent = { messageId: message.messageId, speakerUserId, speakerRole: Number(message.authorRole), content: message.content.slice(0, MAX_TURN_CONTENT) }
+  const sent = {
+    messageId: message.messageId,
+    speakerUserId,
+    speakerRole: Number(message.authorRole),
+    content: message.content.slice(0, MAX_TURN_CONTENT),
+    table: await io.inPage(playerTableInPage, TABLE_CAPS),
+  }
   const relayed = await relayTurn({ path: 'turns', body: sent }, { speakerUserId, stamp: null }, GM_HELP_TOOLS, io)
   const { verdict, status, rounds } = relayed
   if (relayed.replyHtml === null && relayed.changes.length === 0) return { verdict, status, rounds, posted: false }

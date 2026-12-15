@@ -3,6 +3,10 @@
  * and describe the scene the GM who asked is viewing. Each `*InPage` function runs in the world's page as the persona's
  * Foundry user, uses Foundry's globals alone and returns plain data; the rest shapes that data into the text the model
  * reads. What it finds goes to core for the persona's model, and nowhere else.
+ *
+ * Core decides what of a player's goes on (cfg-core-server services/ai/foundry-privacy.ts), so the driver tells it who
+ * owns what: a turn starts with the world's player characters, their names and owners, and its non-GM users' screen names
+ * (`playerTableInPage`), and a document read answers the non-GM users who own it.
  */
 
 const DOCUMENT_TYPES = ['Actor', 'Item', 'JournalEntry']
@@ -13,6 +17,33 @@ const GRID_TYPES = { 0: 'gridless', 1: 'square', 2: 'hex rows', 3: 'hex rows', 4
 const DISPOSITIONS = { '-2': 'secret', '-1': 'hostile', 0: 'neutral', 1: 'friendly' }
 /** A scene's tokens and notes listed, past which the rest are counted. */
 const SCENE_LIST_CAP = 60
+
+/** Past a large table: players' characters, the names each shows by, and the world's non-GM users. */
+export const TABLE_CAPS = { players: 200, names: 20, users: 100 }
+
+/**
+ * In the page: each actor a non-GM user owns, by its id, the Foundry ids of those owners and every name it shows by (its
+ * own, its prototype token's, its tokens' on each scene), and each non-GM user's id and screen name, to `caps`
+ * (TABLE_CAPS).
+ */
+export function playerTableInPage(caps) {
+  const game = globalThis.game
+  const all = (collection) => Array.from(collection?.contents ?? collection ?? [])
+  const users = all(game.users).filter((u) => !u.isGM)
+  const clean = (name) => String(name ?? '').trim().slice(0, 120)
+  const players = []
+  for (const actor of all(game.actors)) {
+    const owners = users.filter((u) => actor.testUserPermission?.(u, 'OWNER') === true).map((u) => u.id).sort()
+    if (owners.length === 0) continue
+    const names = new Set([clean(actor.name), clean(actor.prototypeToken?.name)])
+    for (const scene of all(game.scenes)) for (const token of all(scene.tokens)) if (token.actorId === actor.id) names.add(clean(token.name))
+    players.push({ actorId: actor.id, owners, names: [...names].filter(Boolean).slice(0, caps.names) })
+  }
+  return {
+    players: players.slice(0, caps.players),
+    users: users.map((u) => ({ id: u.id, name: clean(u.name) })).filter((u) => u.name).slice(0, caps.users),
+  }
+}
 
 /** In the page: index entries of the persona's visible compendiums whose name holds the query. */
 export async function searchCompendiumsInPage({ query, documentType, cap }) {
@@ -69,8 +100,13 @@ export async function readDocumentInPage({ uuid }) {
   }
   const pageOf = (page) => ({ name: page.name, text: page.type === 'text' ? toText(page.text?.content ?? '') : '' })
   const contents = (collection) => (collection ? Array.from(collection.contents ?? collection) : [])
+  const players = Array.from(game.users.contents ?? game.users).filter((u) => !u.isGM)
+  const owners = new Set()
+  if (!doc.pack) {
+    for (let d = doc; d; d = d.parent) for (const u of players) if (d.testUserPermission?.(u, 'OWNER') === true) owners.add(u.id)
+  }
 
-  const base = { found: true, documentName: doc.documentName, name: doc.name, pack: doc.pack ?? null }
+  const base = { found: true, documentName: doc.documentName, name: doc.name, pack: doc.pack ?? null, owners: [...owners].sort() }
   if (doc.documentName === 'JournalEntryPage') return { ...base, pages: [pageOf(doc)] }
   if (doc.documentName === 'JournalEntry') return { ...base, pages: contents(doc.pages).map(pageOf) }
   const data = typeof doc.toObject === 'function' ? doc.toObject() : doc
@@ -194,7 +230,7 @@ export const READ_TOOLS = {
 
   async read_document({ uuid, query }, _turn, io) {
     const doc = await io.inPage(readDocumentInPage, { uuid: String(uuid) })
-    return { ok: doc.found, content: documentText(doc, query) }
+    return { ok: doc.found, content: documentText(doc, query), owners: doc.owners ?? [] }
   },
 
   async describe_scene(_input, turn, io) {

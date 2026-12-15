@@ -337,5 +337,11 @@ export function standInWorld() {
   return { world, addUser, addMessage, addPack, addWorldDoc, addScene, addCombat, drawCanvas, fire, install, uninstall }
 }
 
-/** `io.inPage` as `page.evaluate` runs it: the function with its one argument, against the installed globals. */
-export const inPage = async (fn, arg) => JSON.parse(JSON.stringify((await fn(arg)) ?? null))
+/**
+ * `io.inPage` as `page.evaluate` runs it: the function rebuilt from its source, so it reaches nothing of its module, with
+ * its one argument, against the installed globals.
+ */
+export const inPage = async (fn, arg) => {
+  const rebuilt = new Function(`return (${fn.toString()})`)()
+  return JSON.parse(JSON.stringify((await rebuilt(arg)) ?? null))
+}

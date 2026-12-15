@@ -1,6 +1,7 @@
 /**
  * Runs one tool call that core handed a persona's driver, in the world's page as the persona's Foundry user, and answers
- * its outcome for core to send the persona's model: text, clipped to MAX_OUTCOME_CHARS. A call that changes the world
+ * its outcome for core to send the persona's model: text, clipped to MAX_OUTCOME_CHARS, and for a document read the non-GM
+ * users who own it. A call that changes the world
  * also answers what undoing it takes (`undo`) and a sentence for the GM for each thing it changed (`changes`); each undo
  * step undoes the call's first change, or the one it names (`change`, an index into the call's own `changes`). Each kind
  * of tool sits beside this file.
@@ -45,7 +46,8 @@ export async function runToolCall(call, turn, io, tools = GM_HELP_TOOLS) {
   }
   try {
     const result = await tool(call.input ?? {}, turn, io)
-    return { outcome: { id, ok: result.ok, content: clip(result.content) }, undo: result.undo ?? [], changes: result.changes ?? [] }
+    const outcome = { id, ok: result.ok, content: clip(result.content), ...(Array.isArray(result.owners) ? { owners: result.owners } : {}) }
+    return { outcome, undo: result.undo ?? [], changes: result.changes ?? [] }
   } catch (err) {
     return { outcome: { id, ok: false, content: clip(`The world refused it: ${refusalOf(err)}`) }, undo: [], changes: [] }
   }

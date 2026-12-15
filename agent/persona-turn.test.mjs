@@ -41,7 +41,8 @@ const posted = () => stand.world.messages.contents
 test('relays the GM’s whisper with their role, and posts the persona’s reply with the AI label and the turn’s stamp', async () => {
   const courier = scriptedCourier(ok({ ...STAMP, replyHtml: '<p>An <strong>empty</strong> cave.</p>' }))
   const turn = await runPersonaTurn(WHISPER, { courier, inPage })
-  assert.deepEqual(sent, [{ path: 'turns', body: { messageId: WHISPER.messageId, speakerUserId: GM, speakerRole: 4, content: WHISPER.content } }])
+  const table = { players: [], users: [] }
+  assert.deepEqual(sent, [{ path: 'turns', body: { messageId: WHISPER.messageId, speakerUserId: GM, speakerRole: 4, content: WHISPER.content, table } }])
   assert.deepEqual(turn, { verdict: 'ok', status: 200, rounds: 0, posted: true })
   const [reply] = posted()
   assert.ok(reply.content.startsWith('<p>An <strong>empty</strong> cave.</p>'), 'the body is core’s HTML, posted as it came')
