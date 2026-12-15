@@ -3,7 +3,7 @@
  */
 
 import { jest } from '@jest/globals'
-import { aboutThisSession, linesFor, noteText, registerCharacterNotes, showCharacterNotes } from '../../scripts/views/character-notes.js'
+import { linesFor, noteText, registerCharacterNotes, showCharacterNotes } from '../../scripts/views/character-notes.js'
 
 const LAUNCHED = Date.UTC(2026, 11, 7, 20, 0, 0)
 /** Foundry's `lastPlayed`: `new Date().toString()` when the world launched, to the second. */
@@ -59,20 +59,6 @@ describe('noteText', () => {
   it('names an unnamed character plainly, and never lets a name carry markup', () => {
     expect(noteText({ character: '', note: 'not-written' })).toMatch(/^Your character /)
     expect(noteText({ character: '<img src=x onerror=alert(1)>', note: 'not-written' })).not.toContain('<')
-  })
-})
-
-describe('aboutThisSession', () => {
-  it('holds for a launch just after the notes were written, to the second', () => {
-    expect(aboutThisSession(LAUNCHED + 900, played(0))).toBe(true)
-    expect(aboutThisSession(LAUNCHED, played(10 * 60_000))).toBe(true)
-  })
-
-  it('fails for a later launch, as from Foundry setup, and for values it cannot read', () => {
-    expect(aboutThisSession(LAUNCHED, played(16 * 60_000))).toBe(false)
-    expect(aboutThisSession(LAUNCHED, played(-5 * 60_000))).toBe(false)
-    expect(aboutThisSession(undefined, played(0))).toBe(false)
-    expect(aboutThisSession(LAUNCHED, undefined)).toBe(false)
   })
 })
 

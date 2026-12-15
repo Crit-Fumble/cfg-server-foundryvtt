@@ -15,10 +15,9 @@
 
 'use strict'
 
+import { aboutThisSession } from '../services/launch-stamp.js'
+
 const SETTING = 'characterNotes'
-/** How long a launch may take after core wrote its notes, and how far apart the two clocks may read. */
-const LAUNCH_WINDOW_MS = 15 * 60_000
-const CLOCK_SKEW_MS = 60_000
 
 export function registerCharacterNotes(moduleId) {
   game.settings.register(moduleId, SETTING, { scope: 'world', config: false, type: Object, default: {} })
@@ -63,14 +62,6 @@ const NOT_WRITTEN = Object.freeze({
   'other-system': (party) => `${party} has saved documents only for another game system, so none were brought in.`,
   'not-written': (party) => `${party}'s saved documents could not be brought in this time.`,
 })
-
-/** Whether notes written at `launchedAt` (ms) are about the session Foundry launched at `lastPlayed`. */
-export function aboutThisSession(launchedAt, lastPlayed) {
-  const written = Number(launchedAt)
-  const launched = Date.parse(lastPlayed ?? '')
-  if (!Number.isFinite(written) || !Number.isFinite(launched)) return false
-  return launched >= written - CLOCK_SKEW_MS && launched - written <= LAUNCH_WINDOW_MS
-}
 
 /** The lines one user is shown, from the setting's value. */
 export function linesFor(value, userId, lastPlayed) {
