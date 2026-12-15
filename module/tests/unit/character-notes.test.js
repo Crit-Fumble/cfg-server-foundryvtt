@@ -43,6 +43,19 @@ describe('noteText', () => {
     expect(noteText({ party: '<b>x</b>', note: 'no-party-gm' })).not.toContain('<')
   })
 
+  it("tells a party's player its party is open elsewhere, and its GM each reason its documents were not brought in", () => {
+    expect(noteText({ party: 'Skyfarers', note: 'party-elsewhere' })).toContain('Skyfarers')
+    const reasons = ['kept', 'no-lease', 'no-store', 'other-system', 'not-written']
+    const lines = reasons.map((why) => noteText({ party: 'Skyfarers', note: 'party-not-written', why }))
+    for (const line of lines) expect(line).toContain('Skyfarers')
+    expect(new Set(lines).size).toBeGreaterThanOrEqual(4)
+    expect(noteText({ party: 'Skyfarers', note: 'party-not-written', why: 'promoted' })).toBeNull()
+    expect(noteText({ party: 'Skyfarers', note: 'party-not-written', why: 'constructor' })).toBeNull()
+    expect(noteText({ party: 'Skyfarers', note: 'party-not-written' })).toBeNull()
+    expect(noteText({ party: '', note: 'party-elsewhere' })).toMatch(/^Your party /)
+    expect(noteText({ party: '<b>x</b>', note: 'party-not-written', why: 'no-store' })).not.toContain('<')
+  })
+
   it('names an unnamed character plainly, and never lets a name carry markup', () => {
     expect(noteText({ character: '', note: 'not-written' })).toMatch(/^Your character /)
     expect(noteText({ character: '<img src=x onerror=alert(1)>', note: 'not-written' })).not.toContain('<')
