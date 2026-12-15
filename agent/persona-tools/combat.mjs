@@ -70,11 +70,14 @@ export function combatText(fight, selfId) {
   return lines.join('\n')
 }
 
-/** In the page: combatants of any fight in the world handed to the persona (`take`) or back to the GM. */
+/**
+ * In the page: combatants of any fight in the world handed to the persona (`take`) or back to the GM. One the world
+ * refuses (`refused`) keeps none of the others from changing, or from `/undo`.
+ */
 export async function assignCombatantsInPage({ combatantIds, take, scope, selfId }) {
   const game = globalThis.game
   const key = `flags.${scope}.assignedTo`
-  const out = { changed: [], players: [], missing: [], unchanged: [] }
+  const out = { changed: [], players: [], missing: [], unchanged: [], refused: [] }
   for (const id of combatantIds) {
     const combatant = Array.from(game.combats.contents ?? game.combats)
       .map((c) => c.combatants.get(id))
@@ -88,7 +91,12 @@ export async function assignCombatantsInPage({ combatantIds, take, scope, selfId
         out.unchanged.push(combatant.name)
         continue
       }
-      await combatant.update({ [key]: after })
+      try {
+        await combatant.update({ [key]: after })
+      } catch {
+        out.refused.push(combatant.name)
+        continue
+      }
       out.changed.push({ name: combatant.name, uuid: combatant.uuid, before: { [key]: before }, after: { [key]: after } })
     }
   }
@@ -111,6 +119,7 @@ export const COMBAT_GM_TOOLS = {
     const parts = []
     if (names.length > 0) parts.push(`${take ? 'You now run' : 'The GM runs again'}: ${names.join(', ')}.`)
     if (result.unchanged.length > 0) parts.push(`Already so: ${result.unchanged.join(', ')}.`)
+    if (result.refused.length > 0) parts.push(`The world refused it for: ${result.refused.join(', ')}.`)
     if (result.players.length > 0) parts.push(`Not taken: ${result.players.length} player’s character(s), which their players run.`)
     if (result.missing.length > 0) parts.push(`No combatant has the id ${result.missing.join(', ')}.`)
     if (result.changed.length === 0) return { ok: false, content: parts.join(' ') || 'Nothing changed.' }

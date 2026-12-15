@@ -7,6 +7,7 @@
  *
  * Undoing a use deletes the chat cards it posted, puts back what it spent (uses, slots, ammunition) on the actor and its
  * items, and puts back each target's hit points, a player's character's included, while nothing has changed them since.
+ * A use that fails partway, from the system or a module of the world, is undone the same way as far as it went.
  */
 import { MODULE_ID } from '../persona-chat.mjs'
 import { selfName } from './common.mjs'
@@ -81,6 +82,8 @@ export function markTargetsInPage({ sceneId, tokenIds }) {
  * In the page: an item of the combatant used through one of its dnd5e activities, as the system does it, with its rolls:
  * an attack against each target's AC, then its damage on a hit, applied to each target hit; a save's DC and its damage,
  * left for the GM; a damage or healing roll, applied to each target. Each roll applied says what each target took.
+ * When a step fails, `failed` says why, and the rest of the answer holds what the use had changed by then. It throws
+ * when that is nothing.
  */
 export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targetIds, scope, persona }) {
   const game = globalThis.game
@@ -118,8 +121,18 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
   const was = snapshot()
   const seen = new Set(game.messages.keys())
   const flags = { [scope]: { persona } }
-  const used = await activity.use({}, { configure: false }, { create: true, data: { flags } })
-  if (!used) return { error: 'The system did not use it: it may have no uses, slots or ammunition left, or need a choice made by hand.' }
+  let failure = null
+  /** Runs a step that may fail, and keeps the first failure: what the steps before it changed must still reach `/undo`. */
+  const attempt = async (step) => {
+    try {
+      return await step()
+    } catch (err) {
+      failure ??= err
+      return null
+    }
+  }
+  const used = await attempt(() => activity.use({}, { configure: false }, { create: true, data: { flags } }))
+  if (!used && !failure) return { error: 'The system did not use it: it may have no uses, slots or ammunition left, or need a choice made by hand.' }
 
   const rolls = []
   const toApply = []
@@ -142,9 +155,10 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
     }))
     toApply.push({ roll, onto, damages })
   }
-  if (activity.type === 'attack') {
-    const [attack] = (await activity.rollAttack({}, { configure: false }, { data: { flags } })) ?? []
-    if (attack) {
+  const rollUse = async () => {
+    if (activity.type === 'attack') {
+      const [attack] = (await activity.rollAttack({}, { configure: false }, { data: { flags } })) ?? []
+      if (!attack) return
       const critical = attack.isCritical === true
       const fumble = attack.isFumble === true
       const hits = targetIds.map((id) => {
@@ -155,13 +169,14 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
       rolls.push({ kind: 'attack', total: attack.total, critical, fumble, hits })
       const hit = hits.filter((h) => h.hit).map((h) => h.tokenId)
       if (hit.length > 0) await rollDamage('damage', critical, hit)
+    } else if (activity.type === 'save') {
+      rolls.push({ kind: 'save', dc: activity.save?.dc?.value ?? null, abilities: [...(activity.save?.ability ?? [])] })
+      if (activity.damage?.parts?.length) await rollDamage('damage', false, null)
+    } else if (activity.type === 'damage' || activity.type === 'heal') {
+      await rollDamage(activity.type === 'heal' ? 'healing' : 'damage', false, targetIds)
     }
-  } else if (activity.type === 'save') {
-    rolls.push({ kind: 'save', dc: activity.save?.dc?.value ?? null, abilities: [...(activity.save?.ability ?? [])] })
-    if (activity.damage?.parts?.length) await rollDamage('damage', false, null)
-  } else if (activity.type === 'damage' || activity.type === 'heal') {
-    await rollDamage(activity.type === 'heal' ? 'healing' : 'damage', false, targetIds)
   }
+  if (used) await attempt(rollUse)
 
   const now = snapshot()
   const restores = [diff(actor.uuid, was.actor, now.actor)]
@@ -175,17 +190,24 @@ export async function useItemInPage({ sceneId, tokenId, itemId, activityId, targ
       const target = scene.tokens.get(id)?.actor
       if (typeof target?.applyDamage !== 'function') continue
       const [before, hpBefore] = [sourceOf(target), hpOf(target)]
-      await target.applyDamage(damages)
+      const landed = await attempt(async () => {
+        await target.applyDamage(damages)
+        return true
+      })
       const restore = diff(target.uuid, before, sourceOf(target))
       if (restore) targetRestores[id] = restore
-      roll.applied.push({ tokenId: id, amount: Math.abs(hpOf(target) - hpBefore) })
+      if (landed || restore) roll.applied.push({ tokenId: id, amount: Math.abs(hpOf(target) - hpBefore) })
     }
   }
   const posted = game.messages.contents.filter((m) => !seen.has(m.id) && (m.author?.id ?? m.user?.id) === game.user.id)
-  for (const m of posted) if (m.flags?.[scope]?.persona?.turnId !== persona.turnId) await m.update({ [`flags.${scope}.persona`]: persona })
+  for (const m of posted) {
+    if (m.flags?.[scope]?.persona?.turnId !== persona.turnId) await attempt(() => m.update({ [`flags.${scope}.persona`]: persona }))
+  }
+  if (failure && posted.length === 0 && !restores.some(Boolean) && Object.keys(targetRestores).length === 0) throw failure
   // The system names an item's one activity by its kind ("Attack"): the item's name says which use it was.
   const what = { item: item.name, itemType: item.type ?? null, activity: all.length > 1 ? activity.name || null : null, rolls }
-  return { ...what, restores: restores.filter(Boolean), targetRestores, messages: posted.map((m) => m.uuid) }
+  const failed = failure ? String(failure.message ?? failure).split('\n')[0].slice(0, 300) : null
+  return { ...what, failed, restores: restores.filter(Boolean), targetRestores, messages: posted.map((m) => m.uuid) }
 }
 
 /** A use's rolls as the model reads them, each target by its name. */
@@ -236,6 +258,12 @@ export const DND5E_TOOLS = {
     const untold = Object.keys(result.targetRestores).filter((id) => !told.has(id)).flatMap(own)
     // Each step undoes one of the use's sentences (`change`): what the use spent and posted goes with the first.
     const undo = sentences.flatMap((s, i) => [...(i === 0 ? [...shared, ...untold] : []), ...own(s.tokenId)].map((step) => ({ ...step, change: i })))
-    return { ok: true, content: [`Used ${used}.`, ...rolled].join(' '), undo, changes: sentences.map((s) => s.said) }
+    const changes = sentences.map((s) => s.said)
+    if (!result.failed) return { ok: true, content: [`Used ${used}.`, ...rolled].join(' '), undo, changes }
+    const stopped = `The system stopped partway through ${used}`
+    const rest = 'What it did first stands, and the GM finishes the rest, so do not use it again this turn.'
+    // The last line has no step of its own, so `/undo` neither undoes it nor names it as left.
+    changes.push(`${stopped}, so the rest is the GM’s to finish`)
+    return { ok: false, content: [`${stopped}: ${result.failed}. ${rest}`, ...rolled].join(' '), undo, changes }
   },
 }

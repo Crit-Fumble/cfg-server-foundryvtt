@@ -99,3 +99,17 @@ test('gives combatants back to the GM, and /undo leaves one a GM handed on since
   assert.deepEqual([undone.undone, undone.left], [['The GM runs Goblin, Goblin again'], []])
   assert.deepEqual(goblins.map(runBy), [SELF, 'zzzzfedcba987654'])
 })
+
+test('a hand-over the world refuses for one combatant keeps the others, and /undo hands those back', async () => {
+  goblins[0].update = async () => {
+    throw new Error('A module broke the update')
+  }
+  const ids = goblins.map((g) => g.id)
+  const [taken] = await turnWith([{ name: 'assign_combatants', input: { combatantIds: ids, take: true } }])
+  assert.deepEqual([taken.ok, taken.content], [true, 'You now run: Goblin. The world refused it for: Goblin.'])
+  assert.deepEqual(goblins.map(runBy), [null, SELF])
+
+  const undone = await undoLastTurn(UNDO, { inPage })
+  assert.deepEqual([undone.undone, undone.left], [['I now run Goblin on their turns'], []])
+  assert.deepEqual(goblins.map(runBy), [null, null])
+})

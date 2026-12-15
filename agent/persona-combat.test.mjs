@@ -292,6 +292,63 @@ test('applies an attack’s damage to each target hit and healing to each marked
   assert.deepEqual(hp(t.wizard), { value: 1, max: 9, temp: 0 }, 'the GM’s change since is left as it is')
 })
 
+test('an item use that fails partway tells the GMs what it did, and /undo puts that back', async () => {
+  script.attacks.push({ total: 15 })
+  const bolt = t.goblin.actor.items.contents[1]
+  bolt.system.activities.get('FireBoltAttack01').rollDamage = async () => {
+    throw new Error('A module broke the damage roll')
+  }
+  const before = messages().length
+  await take(ok({ calls: [call('target', { tokenIds: [t.wizard.id] }), call('use_item', { itemId: bolt.id })] }), ok({ replyHtml: '<p>Hm.</p>' }))
+  const [, used] = sent[1].body.outcomes
+  assert.equal(used.ok, false)
+  assert.equal(
+    used.content,
+    'The system stopped partway through Fire Bolt: A module broke the damage roll. What it did first stands, and the GM finishes the rest, so do not use it again this turn. ' +
+      'Attack roll 15 against Mirabel (Sam) at AC 12: a hit.',
+  )
+  assert.equal(bolt.system.uses.spent, 1)
+  const shot = 'Goblin cast Fire Bolt at Mirabel (Sam): hit'
+  const stopped = 'The system stopped partway through Fire Bolt, so the rest is the GM’s to finish'
+  const summary = messages().at(-1)
+  assert.ok(summary.content.includes(`<ul><li>${shot}</li><li>${escapeHtml(stopped)}</li></ul>`), summary.content)
+  assert.ok(summary.content.includes('/undo'))
+
+  const undone = await undoLastTurn(UNDO, { inPage })
+  assert.deepEqual([undone.undone, undone.left], [[shot], []])
+  assert.equal(bolt.system.uses.spent, 0, 'the use it spent is back')
+  assert.equal(messages().length, before + 2, 'its cards are gone: the reply and the undo answer are left')
+})
+
+test('damage that fails on one target still lands on the others, and /undo puts back every target it changed', async () => {
+  script.attacks.push({ total: 19 })
+  script.damages.push({ total: 6, formula: '1d6 + 2' })
+  const apply = t.paladin.actor.applyDamage
+  t.paladin.actor.applyDamage = async (damages) => {
+    await apply(damages)
+    throw new Error('A module broke after the damage')
+  }
+  const calls = [call('target', { tokenIds: [t.paladin.id, t.wizard.id] }), call('use_item', { itemId: t.goblin.actor.items.contents[0].id })]
+  await take(ok({ calls }), ok({ replyHtml: '<p>Hm.</p>' }))
+  assert.match(sent[1].body.outcomes[1].content, /Sir Reginald \(Pat\) took 6; Mirabel \(Sam\) took 6\.$/)
+  const hp = (token) => token.actor.system.attributes.hp.value
+  assert.deepEqual([hp(t.paladin), hp(t.wizard)], [4, 4])
+
+  const undone = await undoLastTurn(UNDO, { inPage })
+  assert.equal(undone.undone.length, 2)
+  assert.deepEqual([hp(t.paladin), hp(t.wizard)], [10, 8])
+})
+
+test('an item use that fails before it changes anything is a refusal, with nothing to undo', async () => {
+  const scimitar = t.goblin.actor.items.contents[0]
+  scimitar.system.activities.get('ScimitarAttack01').use = async () => {
+    throw new Error('A module broke the use')
+  }
+  await take(ok({ calls: [call('use_item', { itemId: scimitar.id })] }), ok({ replyHtml: '<p>Hm.</p>' }))
+  assert.deepEqual(sent[1].body.outcomes[0], { id: 'toolu_use_item', ok: false, content: 'The world refused it: A module broke the use' })
+  assert.deepEqual(await undoLastTurn(UNDO, { inPage }), { found: false })
+})
+
 test('moves a combatant within its speed, past no wall and onto no token, and only where it can read the walls', async () => {
   await cave.createEmbeddedDocuments('Note', [{ text: 'the ford', x: 650, y: 1050 }])
   const refused = [
