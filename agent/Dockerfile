@@ -26,7 +26,7 @@
 # ⛔ Never below 22.23.4: older Node bundles a root store that still trusts the
 # eMudhra intermediate CAs whose private keys became recoverable, and
 # this image's Node fetches the Chromium it runs (`playwright install`, below).
-FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN apt-get update && apt-get install -y --no-install-recommends \
