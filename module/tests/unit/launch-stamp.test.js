@@ -1,6 +1,7 @@
 /**
  * services/launch-stamp.js and views/launch-notice.js: a world launched some other way than from Crit-Fumble is told
- * apart by the stamp core left, and only its GM is told, only when a party plays in it.
+ * apart by the stamp core left, and only its GM is told, only when a party plays in it and the world no longer holds
+ * the party's lease.
  */
 
 import { jest } from '@jest/globals'
@@ -34,6 +35,12 @@ describe('missedPartyContent', () => {
     expect(missedPartyContent({ launchedAt: LAUNCHED, parties: false }, FROM_SETUP)).toBe(false)
   })
 
+  it('fails for a launch from setup while the world still holds its lease, and holds once its stop ended it', () => {
+    expect(missedPartyContent({ launchedAt: LAUNCHED, parties: true, leased: true }, FROM_SETUP)).toBe(false)
+    expect(missedPartyContent({ launchedAt: LAUNCHED, parties: true, leased: false }, FROM_SETUP)).toBe(true)
+    expect(missedPartyContent({ launchedAt: LAUNCHED, parties: true, leased: false }, FROM_PLATFORM)).toBe(false)
+  })
+
   it('fails with no stamp, or with no launch time to compare', () => {
     expect(missedPartyContent({}, FROM_SETUP)).toBe(false)
     expect(missedPartyContent(null, FROM_SETUP)).toBe(false)
@@ -64,8 +71,9 @@ describe('the module', () => {
     expect(ui.notifications.warn).toHaveBeenCalledWith(NOT_UPDATED, { permanent: true })
   })
 
-  it('tells a player nothing, nor a GM whose world came from Crit-Fumble or has no party', () => {
-    for (const quiet of [{ isGM: false }, { lastPlayed: FROM_PLATFORM }, { stamp: { launchedAt: LAUNCHED, parties: false } }]) {
+  it('tells a player nothing, nor a GM whose world came from Crit-Fumble, has no party or was relaunched from setup', () => {
+    const relaunched = { stamp: { launchedAt: LAUNCHED, parties: true, leased: true } }
+    for (const quiet of [{ isGM: false }, { lastPlayed: FROM_PLATFORM }, { stamp: { launchedAt: LAUNCHED, parties: false } }, relaunched]) {
       world(quiet)
       showLaunchNotice('crit-fumble-core')
       expect(ui.notifications.warn).not.toHaveBeenCalled()

@@ -1,6 +1,7 @@
 /**
  * Tells a GM, when the world is ready, that a world a party is linked to was not launched from Crit-Fumble (from
- * Foundry's own setup screen, say), so nothing of its parties was brought in for this session.
+ * Foundry's own setup screen, say) since its server last stopped, so nothing of its parties was brought in for this
+ * session. A launch from setup while the server still runs from a Crit-Fumble launch of the world says nothing.
  */
 
 'use strict'
