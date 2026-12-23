@@ -24,7 +24,7 @@
     "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.0",
+    "@playwright/test": "^1.66.1",
     "dotenv": "^17.4.2",
     "jest": "^30.5.2"
   }
