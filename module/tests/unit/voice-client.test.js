@@ -1,0 +1,455 @@
+/**
+ * services/voice-client.js with services/voice-call.js: when Foundry's own voice stays as it is, and what the call's
+ * frame and this page say to each other when the world has a call on the platform. The frame itself is the platform's.
+ */
+
+import { jest } from '@jest/globals'
+import { installVoiceClient } from '../../scripts/services/voice-client.js'
+
+const FRAME = 'https://cfg-voice.fvtt.example'
+const AUDIO = 1
+const AUDIO_VIDEO = 3
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+const answer = (body, status = 200) => ({ ok: status < 300, status, json: async () => body })
+const inCall = (call) => answer({ version: 1, call, frame: FRAME })
+const NO_CALL = answer({ version: 1, call: null, frame: null })
+
+/** Foundry's own client, as this world's CONFIG had it. */
+class StockClient {
+  constructor(master, settings) {
+    Object.assign(this, { master, settings })
+  }
+  initialize = jest.fn(async () => undefined)
+  connect = jest.fn(async () => true)
+  disconnect = jest.fn(async () => true)
+  getConnectedUsers = jest.fn(() => ['stock'])
+}
+
+class Element {
+  constructor(tag) {
+    Object.assign(this, { tag, style: {}, dataset: {}, children: [], listeners: {}, attributes: {} })
+    if (tag === 'iframe') this.contentWindow = { postMessage: jest.fn() }
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value
+  }
+  addEventListener(name, listener) {
+    this.listeners[name] = listener
+  }
+  append(...children) {
+    this.children.push(...children)
+  }
+  replaceChildren(...children) {
+    this.children = children
+  }
+  after(element) {
+    page.others = element
+  }
+  remove() {
+    if (page.others === this) page.others = null
+    if (page.frame === this) page.frame = null
+  }
+}
+
+let page
+let user
+let client
+let listeners
+
+/** A Foundry user; `member` is the platform's account, as the seat's flag names it. */
+const seat = (id, member, extra = {}) => ({ id, active: true, isSelf: false, flags: member ? { 'crit-fumble-core': { coreUserId: member } } : {}, ...extra })
+
+beforeEach(() => {
+  page = { frame: null, others: null, players: new Element('aside') }
+  listeners = []
+  user = seat('me', 'm-me', { isSelf: true, broadcastActivity: jest.fn() })
+  const users = [user, seat('bo', 'm-bo'), seat('cy', 'm-cy', { active: false })]
+  users.get = (id) => users.find((u) => u.id === id)
+  globalThis.fetch = jest.fn(async () => inCall('table'))
+  globalThis.window = {
+    addEventListener: (_name, listener) => listeners.push(listener),
+    removeEventListener: (_name, listener) => (listeners = listeners.filter((l) => l !== listener)),
+  }
+  window.self = window.top = window
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById: (id) => (id === 'cfg-voice-others' ? page.others : id === 'players' ? page.players : null),
+    body: { append: (element) => (page.frame = element) },
+  }
+  foundry.utils.getRoute = (path) => `/${path}`
+  foundry.utils.flattenObject = (object) => object
+  foundry.av = {
+    AVClient: class {
+      constructor(master, settings) {
+        Object.assign(this, { master, settings })
+      }
+      get isVoiceAlways() {
+        return this.settings.client.voice.mode === 'always'
+      }
+      get isVoicePTT() {
+        return this.settings.client.voice.mode === 'ptt'
+      }
+      get isVoiceActivated() {
+        return this.settings.client.voice.mode === 'activity'
+      }
+    },
+  }
+  Object.assign(game, { user, users, audio: { unlock: Promise.resolve() }, webrtc: null })
+  ui.webrtc = { setUserIsSpeaking: jest.fn() }
+  ui.notifications.warn.mockClear()
+  globalThis.CONFIG = { WebRTC: { clientClass: StockClient } }
+  installVoiceClient()
+})
+
+function make({ mode = AUDIO, voice = 'ptt' } = {}) {
+  const settings = { world: { mode }, client: { audioSrc: 'default', audioSink: 'default', muteAll: false, users: {}, voice: { mode: voice, activityThreshold: -45 } }, activity: {} }
+  const master = {
+    render: jest.fn(),
+    broadcast: jest.fn((on) => client.toggleBroadcast(on)),
+    canUserBroadcastAudio: jest.fn(() => true),
+    canUserShareAudio: jest.fn(() => true),
+    disconnect: jest.fn(async () => client.disconnect()),
+    connect: jest.fn(async () => client.initialize()),
+  }
+  client = new CONFIG.WebRTC.clientClass(master, settings)
+  return client
+}
+
+const drawPlayers = () => Hooks.on.mock.calls.filter(([name]) => name === 'renderPlayers').at(-1)[1]()
+const say = (data, from = {}) => listeners.forEach((l) => l({ source: page.frame?.contentWindow, origin: FRAME, data: { cfgVoice: 1, ...data }, ...from }))
+const orders = (type) => page.frame.contentWindow.postMessage.mock.calls.filter(([m]) => m.type === type).map(([{ cfgVoice, type: _type, ...data }]) => data)
+const warned = () => ui.notifications.warn.mock.calls.map(([line]) => line)
+
+async function joined(options) {
+  make(options)
+  await client.initialize()
+  const connecting = client.connect()
+  say({ type: 'joined' })
+  await expect(connecting).resolves.toBe(true)
+}
+
+describe('Foundry’s own voice stays', () => {
+  it.each([
+    ['the world has no call', async () => NO_CALL],
+    ['no platform is around the server', async () => answer('', 404)],
+    ['the platform speaks a version this module does not know', async () => answer({ version: 2, call: 'table', frame: FRAME })],
+  ])('when %s', async (_why, ask) => {
+    fetch.mockImplementation(ask)
+    make()
+    await client.initialize()
+    await expect(client.connect()).resolves.toBe(true)
+    expect(client.stock.initialize).toHaveBeenCalled()
+    expect(client.stock.connect).toHaveBeenCalled()
+    expect(client.getConnectedUsers()).toEqual(['stock'])
+    expect(page.frame).toBeNull()
+  })
+
+  it('on a world set to video, which is not even asked about', async () => {
+    make({ mode: AUDIO_VIDEO })
+    await client.initialize()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(client.stock).toBeInstanceOf(StockClient)
+  })
+})
+
+describe('no call, and no other voice in its place', () => {
+  it.each([
+    ['the platform fails', async () => answer('', 502)],
+    ['the platform cannot be reached', async () => Promise.reject(new TypeError('failed'))],
+  ])('when %s: the player is told', async (_why, ask) => {
+    fetch.mockImplementation(ask)
+    make()
+    await client.initialize()
+    await expect(client.connect()).resolves.toBe(false)
+    expect(client.stock).toBeNull()
+    expect(page.frame).toBeNull()
+    expect(warned()).toHaveLength(1)
+  })
+
+  it('inside /channels, where the page around the game holds the call', async () => {
+    window.top = {}
+    make()
+    await client.initialize()
+    await expect(client.connect()).resolves.toBe(false)
+    expect(client.stock).toBeNull()
+    expect(page.frame).toBeNull()
+    expect(warned()).toEqual([])
+  })
+
+  it.each(['guest', 'no-access', 'off', 'no-call', 'something new'])('when the frame says %s, which the player is told in a line of its own', async (reason) => {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    say({ type: 'refused', reason })
+    await expect(connecting).resolves.toBe(false)
+    expect(page.frame).toBeNull()
+    expect(warned()).toEqual([expect.stringMatching(/\.$/)])
+  })
+})
+
+describe('a call in the frame', () => {
+  it('is loaded from this server, may use the microphone, and is sent orders only at its own origin', async () => {
+    await joined()
+    expect(page.frame.src).toBe('/cfg-voice')
+    expect(page.frame.allow).toContain(`microphone ${FRAME}`)
+    expect(page.frame.contentWindow.postMessage.mock.calls.every(([, to]) => to === FRAME)).toBe(true)
+  })
+
+  it('hears its own frame alone', async () => {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    let done = false
+    void connecting.then(() => (done = true))
+    say({ type: 'joined' }, { origin: 'https://other.example' })
+    say({ type: 'joined' }, { source: {} })
+    say({ type: 'joined', cfgVoice: 2 })
+    await settle()
+    expect(done).toBe(false)
+    say({ type: 'joined' })
+    await expect(connecting).resolves.toBe(true)
+  })
+
+  it('opens the microphone with the key, and never while the GM lets the player not speak', async () => {
+    await joined()
+    expect(orders('microphone').at(-1)).toEqual({ allowed: true, open: false })
+    client.toggleBroadcast(true)
+    expect(orders('microphone').at(-1)).toEqual({ allowed: true, open: true })
+    client.master.canUserBroadcastAudio.mockReturnValue(false)
+    await client.updateLocalStream()
+    client.toggleBroadcast(true)
+    expect(orders('microphone').at(-1)).toEqual({ allowed: false, open: false })
+  })
+
+  it('listens afresh for the voice after the GM or the player changes whether they speak', async () => {
+    await joined({ voice: 'activity' })
+    const asked = () => orders('activity').length
+    const before = asked()
+    await client.updateLocalStream()
+    client.onSettingsChanged({ 'client.users.me.muted': false })
+    expect(asked()).toBe(before + 2)
+    expect(orders('activity').at(-1)).toEqual({ threshold: -45 })
+  })
+
+  it('takes no microphone from a player who chose none', async () => {
+    await joined({ voice: 'always' })
+    client.settings.client.audioSrc = 'disabled'
+    client.onSettingsChanged({ 'client.audioSrc': 'disabled' })
+    expect(orders('microphone').at(-1)).toEqual({ allowed: false, open: false })
+  })
+
+  it('shows the player muted to the table while the frame has no microphone', async () => {
+    await joined()
+    const muted = () => user.broadcastActivity.mock.calls.at(-1)[0].av.muted
+    say({ type: 'microphone', state: 'off' })
+    expect([muted(), client.isAudioEnabled()]).toEqual([true, false])
+    say({ type: 'microphone', state: 'ready' })
+    expect([muted(), client.isAudioEnabled()]).toEqual([false, true])
+  })
+
+  it('draws the seats here that are in the call, and lists the others who are in it', async () => {
+    await joined()
+    const people = ['m-me', 'm-bo', 'm-cy', 'm-out'].map((id) => ({ id, name: `<b>${id}</b>`, muted: false }))
+    say({ type: 'people', people })
+    expect(client.getConnectedUsers()).toEqual(['me', 'bo'])
+    const [, ...rows] = page.others.children
+    expect(rows.map((r) => [r.dataset.member, r.textContent])).toEqual([['m-cy', '<b>m-cy</b>'], ['m-out', '<b>m-out</b>']])
+  })
+
+  it('outlines who speaks, and leaves the player’s own outline to Foundry', async () => {
+    await joined()
+    say({ type: 'people', people: ['m-me', 'm-bo'].map((id) => ({ id, name: id })) })
+    say({ type: 'speaking', ids: ['m-me', 'm-bo'] })
+    expect(ui.webrtc.setUserIsSpeaking.mock.calls).toEqual([['bo', true]])
+  })
+
+  it('sends each seat’s volume by its member, and silence for one the player blocked', async () => {
+    await joined()
+    Object.assign(client.settings.client.users, { bo: { volume: 0.25 }, cy: { volume: 1, blocked: true } })
+    client.onSettingsChanged({ 'client.users.bo.volume': 0.25 })
+    expect(orders('sound').at(-1)).toEqual({ deafened: false, volumes: { 'm-bo': 0.25, 'm-cy': 0 } })
+  })
+
+  it('ends when the member joins it elsewhere, and offers the way back', async () => {
+    await joined()
+    say({ type: 'left', reason: 'moved' })
+    await settle()
+    expect(page.frame).toBeNull()
+    expect(client.getConnectedUsers()).toEqual([])
+    const [button] = page.others.children
+    expect(button.tag).toBe('button')
+    await client.userConnected(true)
+    await client.userConnected(false)
+    expect(page.others.children).toEqual([button])
+    expect(client.master.connect).not.toHaveBeenCalled()
+    button.listeners.click()
+    expect(client.master.connect).toHaveBeenCalled()
+  })
+})
+
+describe('a player who is refused', () => {
+  async function refused(reason) {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    say({ type: 'refused', reason })
+    await connecting
+  }
+
+  it('gets a button to try again, which stays while the world’s voice is where it was', async () => {
+    await refused('no-access')
+    await client.userConnected(true)
+    expect(client.master.connect).not.toHaveBeenCalled()
+    const [button] = page.others.children
+    expect(button.tag).toBe('button')
+    button.listeners.click()
+    expect(client.master.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('gets none as a guest, who has no account to join as', async () => {
+    await refused('guest')
+    expect(page.others).toBeNull()
+  })
+
+  it('is tried again when someone comes and the world’s voice is somewhere else', async () => {
+    await refused('no-access')
+    fetch.mockImplementation(async () => inCall('other'))
+    await client.userConnected(true)
+    expect(client.master.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('gets the button once Foundry has drawn its players’ list, when it had not yet', async () => {
+    const { players } = page
+    page.players = null
+    await refused('unavailable')
+    expect(page.others).toBeNull()
+    page.players = players
+    drawPlayers()
+    expect(page.others.children[0].tag).toBe('button')
+  })
+
+  it('loses the button when voice is started again', async () => {
+    await refused('no-access')
+    await client.initialize()
+    expect(page.others).toBeNull()
+  })
+
+  it('because the world’s voice moved while they joined goes on to where it is, and is told of nothing', async () => {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    fetch.mockImplementation(async () => inCall('other'))
+    say({ type: 'left', reason: 'removed' })
+    say({ type: 'refused', reason: 'unavailable' })
+    await settle()
+    say({ type: 'joined' })
+    await expect(connecting).resolves.toBe(true)
+    expect(client.master.connect).not.toHaveBeenCalled()
+    expect(warned()).toEqual([])
+  })
+
+  it('by a call that cannot be reached is told once', async () => {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    say({ type: 'left', reason: 'ended' })
+    say({ type: 'refused', reason: 'unavailable' })
+    await expect(connecting).resolves.toBe(false)
+    expect(warned()).toHaveLength(1)
+  })
+
+  it.each([
+    ['its call', async () => inCall('table')],
+    ['that it has none, which leaves voice to Foundry', async () => NO_CALL],
+  ])('because the platform could not say is tried again once it says %s', async (_what, ask) => {
+    fetch.mockImplementation(async () => answer('', 502))
+    make()
+    await client.initialize()
+    await client.connect()
+    await client.userConnected(true)
+    expect(client.master.connect).not.toHaveBeenCalled()
+    fetch.mockImplementation(ask)
+    await client.userConnected(true)
+    expect(client.master.connect).toHaveBeenCalled()
+  })
+})
+
+describe('when the platform takes the player out of the call', () => {
+  it.each(['removed', 'closed'])('they follow the world’s voice to where it is now, and are told of nothing: %s', async (reason) => {
+    await joined()
+    fetch.mockImplementation(async () => inCall('other'))
+    say({ type: 'left', reason })
+    await settle()
+    expect(client.master.connect).toHaveBeenCalledTimes(1)
+    expect(warned()).toEqual([])
+  })
+
+  it('they are told, and offered the way back, while it is where it was', async () => {
+    await joined()
+    say({ type: 'left', reason: 'removed' })
+    await settle()
+    expect(client.master.connect).not.toHaveBeenCalled()
+    expect(warned()).toHaveLength(1)
+    expect(page.others.children[0].tag).toBe('button')
+  })
+})
+
+describe('when someone opens the game', () => {
+  const moves = () => client.master.connect.mock.calls.length
+
+  it('a player whose world is in another call by then follows it, and one whose world is not stays', async () => {
+    await joined()
+    await client.userConnected(true)
+    expect(moves()).toBe(0)
+    fetch.mockImplementation(async () => inCall('other'))
+    await client.userConnected(false)
+    expect(moves()).toBe(0)
+    await client.userConnected(true)
+    expect(moves()).toBe(1)
+  })
+
+  it('a player on Foundry’s own voice moves to the call the world has been given', async () => {
+    fetch.mockImplementation(async () => NO_CALL)
+    make()
+    await client.initialize()
+    await client.connect()
+    await client.userConnected(true)
+    expect(moves()).toBe(0)
+    fetch.mockImplementation(async () => inCall('table'))
+    await client.userConnected(true)
+    expect(moves()).toBe(1)
+  })
+
+  it('a player still joining the old call goes on to the new one, once, however many come', async () => {
+    make()
+    await client.initialize()
+    const joining = client.connect()
+    let connects = 0
+    client.master.connect.mockImplementation(async () => {
+      if (++connects === 1) return joining
+      await client.initialize()
+      const next = client.connect()
+      say({ type: 'joined' })
+      return next
+    })
+    fetch.mockImplementation(async () => inCall('other'))
+    const came = [client.userConnected(true), client.userConnected(true)]
+    await settle()
+    say({ type: 'joined' })
+    await Promise.all(came)
+    expect(connects).toBe(2)
+    expect(client.getConnectedUsers()).toEqual(['me'])
+  })
+
+  it('nobody moves when the platform cannot say, or on a world set to video', async () => {
+    await joined()
+    fetch.mockImplementation(async () => answer('', 502))
+    await client.userConnected(true)
+    expect(moves()).toBe(0)
+    make({ mode: AUDIO_VIDEO })
+    await client.initialize()
+    fetch.mockClear()
+    await client.userConnected(true)
+    expect([moves(), fetch.mock.calls.length]).toEqual([0, 0])
+  })
+})
