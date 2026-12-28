@@ -21,6 +21,7 @@
  *   - The level of each folder and journal category, which a GM chooses: World, Party or Campaign (views/levels.js)
  *   - On a world with a call on the platform, Foundry's own voice on that call: the microphone and the member's
  *     pass are in a hidden frame on the platform's own host, which this page only sends orders (services/voice-client.js)
+ *   - In a guest's tab, a player with a platform picture is drawn by their character (services/avatars.js)
  *   - In a GM's tab, a notice when a world its parties play in was not launched from Crit-Fumble (views/launch-notice.js)
  *
  * The module ships no platform client at all. Live seats are the service-GM's: its
@@ -31,6 +32,7 @@
  * it will still ship in the zip and still read like production code.
  */
 
+import { drawCharactersForGuests } from './services/avatars.js'
 import { installFileSources } from './services/cfg-files.js'
 import { filePickerClass } from './services/file-picker.js'
 import { registerLaunchStamp } from './services/launch-stamp.js'
@@ -133,6 +135,8 @@ Hooks.once('init', () => {
   registerLevels(MODULE_ID)
   installVoiceClient()
 })
+
+Hooks.once('i18nInit', drawCharactersForGuests)
 
 Hooks.once('ready', async () => {
   // The cold-load black screen is over once Foundry is ready — drop the overlay.

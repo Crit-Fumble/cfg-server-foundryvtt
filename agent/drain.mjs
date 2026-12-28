@@ -16,13 +16,15 @@ const QUEUE_ACTIONS = ['create', 'reassert-password']
 /**
  * In the page: create one reserved user with the platform's id and password, or find it
  * already there. Foundry enforces unique names, so a name a native user already holds gets a
- * suffix; the id and password are what sign-in needs.
+ * suffix; the id and password are what sign-in needs. A member's user also names their account
+ * and has their picture, as core writes on the users of a world before it starts.
  */
 export function createReservedUser({ p, moduleId }) {
   const game = globalThis.game
   if (game.users.get(p.nativeUserId)) return { created: false }
   let name = p.foundryUsername
   if (game.users.some((u) => u.name === name)) name = `${name} [${p.nativeUserId.slice(0, 4)}]`.slice(0, 32)
+  const { id: coreUserId, avatar } = p.member ?? {}
   return globalThis.User.create(
     {
       _id: p.nativeUserId,
@@ -30,7 +32,10 @@ export function createReservedUser({ p, moduleId }) {
       role: p.role,
       // Raw: Foundry hashes it on create, so the platform's /join with the same password validates.
       password: p.password,
-      flags: { [moduleId]: { cfgRuntimeProvisioned: true, provisionedAt: Date.now() } },
+      ...(avatar ? { avatar } : {}),
+      flags: {
+        [moduleId]: { cfgRuntimeProvisioned: true, provisionedAt: Date.now(), ...(coreUserId ? { coreUserId } : {}), ...(avatar ? { avatarGiven: true } : {}) },
+      },
     },
     { keepId: true },
   ).then((user) => {

@@ -15,6 +15,8 @@
  * `day.webp?s=<signature>`). Neither source takes an upload, and the picker offers none while one of them is open.
  */
 
+import { isPlatformAvatar } from './avatars.js'
+
 const LIST_ROUTE = 'cfg-files.json'
 const LIST_VERSION = 2
 /** A picker renders and browses several times a second while it is used: one list serves them all for this long. */
@@ -166,11 +168,13 @@ export function sourcesFor(list) {
 
 /**
  * Add the sources to the picker class: each has a tab, browsing them reads the list, uploading into them is refused
- * (and not offered), and an opened picker lists them. Everything else in the picker stays stock.
+ * (and not offered), and an opened picker lists them. A picker opened on a member's platform picture, which is in no
+ * folder of the server's, starts where one does with nothing picked. Everything else in the picker stays stock.
  * @param {typeof FilePicker} FP
  */
 export function installFileSources(FP) {
   const browse = FP.browse.bind(FP)
+  const home = FP.LAST_BROWSED_DIRECTORY ?? ''
   const upload = FP.upload?.bind(FP)
   const createDirectory = FP.createDirectory?.bind(FP)
   const render = FP.prototype.render
@@ -186,7 +190,7 @@ export function installFileSources(FP) {
   addSourceTabs(FP)
 
   FP.browse = async function (source, target, options = {}) {
-    if (!isCfgSource(source)) return browse(source, target, options)
+    if (!isCfgSource(source)) return browse(source, isPlatformAvatar(target) ? home : target, options)
     const list = await loadFileList()
     if (!list.available) tellOnce(UNAVAILABLE_LINE)
     else if (source === PERSONAL_SOURCE && !list.sharesFolder) tellOnce(NO_SHARED_FOLDER_LINE)

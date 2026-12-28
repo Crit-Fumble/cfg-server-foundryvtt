@@ -99,6 +99,23 @@ test('a create makes the reserved user with its id and password, then confirms i
   assert.deepEqual(confirmed, [{ nativeUserId: NEW_ID, action: 'create' }])
 })
 
+test('a user made for a member names their account and has their picture, marked as given', async () => {
+  const p = { action: 'create', nativeUserId: NEW_ID, foundryUsername: 'New Player', role: 1, password: 'pw' }
+  const made = async (member) => {
+    await drainItem({ ...p, member }, io)
+    const { avatar, flags } = created.at(-1).data
+    const { provisionedAt: _at, cfgRuntimeProvisioned: _made, ...ours } = flags['crit-fumble-core']
+    return { avatar, ours }
+  }
+
+  assert.deepEqual(await made({ id: 'm-1', avatar: 'cfg-avatars/m-1.webp' }), {
+    avatar: 'cfg-avatars/m-1.webp',
+    ours: { coreUserId: 'm-1', avatarGiven: true },
+  })
+  assert.deepEqual(await made({ id: 'm-1', avatar: null }), { avatar: undefined, ours: { coreUserId: 'm-1' } })
+  assert.deepEqual(await made(undefined), { avatar: undefined, ours: {} }, 'a persona, or a core that names no member')
+})
+
 test('an item naming no action is a create, as the queue sent before it carried re-asserts', async () => {
   const p = { nativeUserId: EXISTING_ID, foundryUsername: 'Seat Player', role: 1, password: 'pw' }
 

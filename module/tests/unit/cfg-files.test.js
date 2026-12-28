@@ -244,6 +244,15 @@ describe('cfg-files — the picker sources', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it("a picker opened on a member's platform picture starts in the folder it was installed with", async () => {
+    const FP = makePicker()
+    FP.LAST_BROWSED_DIRECTORY = 'worlds/w/assets'
+    const stock = FP.browse
+    installFileSources(FP)
+    for (const target of ['cfg-avatars', 'cfg-avatars/m-1.webp', 'cfg-avatars-of-mine']) await FP.browse('data', target)
+    expect(stock.mock.calls.map(([, target]) => target)).toEqual(['worlds/w/assets', 'worlds/w/assets', 'cfg-avatars-of-mine'])
+  })
+
   it('neither source takes an upload or a new folder', async () => {
     const FP = makePicker()
     const stock = { upload: FP.upload, createDirectory: FP.createDirectory }
