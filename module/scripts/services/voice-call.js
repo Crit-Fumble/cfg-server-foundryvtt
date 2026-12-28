@@ -2,8 +2,9 @@
  * services/voice-call.js: the world's call, in a hidden frame of its own host.
  *
  * `cfg-voice` on this server's own host sends the frame on to that host with the member's pass, which this page never
- * sees: the call, the microphone and the sound are the frame's. This page only sends it orders (open or close the
- * microphone, how loud each person is, which devices, leave) and is told who is in the call and who speaks.
+ * sees: the call, the microphone and the sound are the frame's. This page only sends it orders (join, open or close the
+ * microphone, how loud each person is, which devices, leave) and is told who is in the call and who speaks. The frame joins
+ * only when this page says so, so a frame of the same address elsewhere in the game takes nobody's call.
  */
 
 'use strict'
@@ -98,7 +99,8 @@ export class VoiceCall {
     if (!this.element || event.source !== this.element.contentWindow || event.origin !== this.origin) return
     const { cfgVoice, type, ...data } = event.data ?? {}
     if (cfgVoice !== PROTOCOL) return
-    if (type === 'joined') this.settle({ joined: true })
+    if (type === 'ready') this.send('join')
+    else if (type === 'joined') this.settle({ joined: true })
     else if (type === 'refused') this.settle({ joined: false, reason: data.reason })
     else if (type === 'devices') this.asks.get(data.ask)?.(data)
     else if (Object.hasOwn(this.heard, type)) this.heard[type](data)

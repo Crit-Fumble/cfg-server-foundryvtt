@@ -57,6 +57,8 @@ export function installVoiceClient() {
     #open = false
     /** Changes of call run one after another. */
     #following = Promise.resolve()
+    /** One is waiting its turn, and answers for everyone who comes before it starts. */
+    #willFollow = false
     /** The users the dock was last drawn with. */
     #drawn = ''
 
@@ -149,7 +151,15 @@ export function installVoiceClient() {
     /** A user came to the game or left it. With no call there is nobody to draw, and the way back to one stays. */
     userConnected(came) {
       if (this.#call) this.#draw()
-      if (came) this.#following = this.#following.then(() => this.#follow()).catch(() => undefined)
+      if (came && !this.#willFollow) {
+        this.#willFollow = true
+        this.#following = this.#following
+          .then(() => {
+            this.#willFollow = false
+            return this.#follow()
+          })
+          .catch(() => undefined)
+      }
       return this.#following
     }
 

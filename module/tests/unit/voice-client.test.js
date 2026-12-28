@@ -211,6 +211,19 @@ describe('a call in the frame', () => {
     await expect(connecting).resolves.toBe(true)
   })
 
+  it('is joined when its own frame says it is ready, and for no other frame', async () => {
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    say({ type: 'ready' }, { source: {} })
+    say({ type: 'ready' }, { origin: 'https://other.example' })
+    expect(orders('join')).toEqual([])
+    say({ type: 'ready' })
+    expect(orders('join')).toEqual([{}])
+    say({ type: 'joined' })
+    await expect(connecting).resolves.toBe(true)
+  })
+
   it('opens the microphone with the key, and never while the GM lets the player not speak', async () => {
     await joined()
     expect(orders('microphone').at(-1)).toEqual({ allowed: true, open: false })
@@ -250,7 +263,7 @@ describe('a call in the frame', () => {
 
   it('draws the seats here that are in the call, and lists the others who are in it', async () => {
     await joined()
-    const people = ['m-me', 'm-bo', 'm-cy', 'm-out'].map((id) => ({ id, name: `<b>${id}</b>`, muted: false }))
+    const people = ['m-me', 'm-bo', 'm-cy', 'm-out'].map((id) => ({ id, name: `<b>${id}</b>` }))
     say({ type: 'people', people })
     expect(client.getConnectedUsers()).toEqual(['me', 'bo'])
     const [, ...rows] = page.others.children
@@ -440,6 +453,17 @@ describe('when someone opens the game', () => {
     await Promise.all(came)
     expect(connects).toBe(2)
     expect(client.getConnectedUsers()).toEqual(['me'])
+  })
+
+  it('a player asks about the call once more, not once each, for people who come while it is being asked', async () => {
+    await joined()
+    fetch.mockClear()
+    await Promise.all(Array.from({ length: 5 }, () => client.userConnected(true)))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const first = client.userConnected(true)
+    await Promise.resolve()
+    await Promise.all([first, ...Array.from({ length: 5 }, () => client.userConnected(true))])
+    expect(fetch).toHaveBeenCalledTimes(3)
   })
 
   it('nobody moves when the platform cannot say, or on a world set to video', async () => {
