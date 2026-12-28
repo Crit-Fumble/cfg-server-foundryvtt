@@ -191,7 +191,8 @@ describe('a call in the frame', () => {
   it('is loaded from this server, may use the microphone, and is sent orders only at its own origin', async () => {
     await joined()
     expect(page.frame.src).toBe('/cfg-voice')
-    expect(page.frame.allow).toContain(`microphone ${FRAME}`)
+    // Both the address it starts at and the one it is sent on to.
+    expect(page.frame.allow).toContain(`microphone 'self' ${FRAME}`)
     expect(page.frame.contentWindow.postMessage.mock.calls.every(([, to]) => to === FRAME)).toBe(true)
   })
 

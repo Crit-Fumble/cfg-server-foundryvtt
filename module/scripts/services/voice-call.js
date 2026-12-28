@@ -57,7 +57,10 @@ export class VoiceCall {
       frame.title = 'Crit-Fumble voice'
       frame.tabIndex = -1
       frame.setAttribute('aria-hidden', 'true')
-      frame.allow = `microphone ${this.origin}; autoplay ${this.origin}; speaker-selection ${this.origin}`
+      // 'self' as well: the frame starts at this server's address, and Firefox gives nothing to a frame sent on from an
+      // address the line does not name.
+      const both = `'self' ${this.origin}`
+      frame.allow = `microphone ${both}; autoplay ${both}; speaker-selection ${both}`
       frame.style.cssText = 'position:fixed;width:1px;height:1px;left:0;bottom:0;border:0;opacity:0;pointer-events:none'
       frame.src = foundry.utils.getRoute(FRAME_ROUTE)
       document.body.append(frame)
