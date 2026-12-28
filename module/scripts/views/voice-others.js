@@ -1,57 +1,70 @@
 /**
- * The people in the world's call who have no player here (they joined from its channel on the platform), listed under
- * the players' list, since Foundry's own dock draws only its users. A player who is out of the call gets a button to join it.
+ * The people in the world's call who have no player here (they joined from its channel on the platform), drawn in
+ * Foundry's dock after its own users, with the same outline when they speak. Foundry's dock draws only its users, and
+ * draws itself afresh, so these are put back after each drawing. `seat` is their Foundry user when they have one, whose
+ * picture is theirs; the others' is the platform's (services/avatars.js).
  */
 
 'use strict'
 
-const ID = 'cfg-voice-others'
-let shown = []
-/** What to draw once the players' list is there: a call can be joined, or refused, before Foundry has drawn it. */
-let waiting = null
+import { avatarOf } from '../services/avatars.js'
 
-function place() {
-  const existing = document.getElementById(ID)
-  if (existing) return existing
-  const list = document.createElement('aside')
-  list.id = ID
-  list.className = 'faded-ui'
-  list.setAttribute('aria-label', 'Also in voice')
-  list.style.cssText =
-    'pointer-events:auto;box-sizing:border-box;width:200px;margin-top:6px;padding:6px 8px;border-radius:6px;' +
-    'background:rgba(11,10,19,.75);color:#f0f0e0;font-size:13px'
-  document.getElementById('players').after(list)
-  return list
+const FROM = 'in voice from Crit-Fumble'
+let shown = []
+let speaking = new Set()
+
+function make(tag, className, ...children) {
+  const element = document.createElement(tag)
+  element.className = className
+  element.append(...children)
+  return element
 }
 
-/** Foundry drew its players' list. */
-export const playersDrawn = () => waiting?.()
+function tile({ id, name, seat }) {
+  const picture = make('img', 'user-avatar')
+  const chosen = seat && seat.avatar !== CONST.DEFAULT_TOKEN ? seat.avatar : null
+  picture.addEventListener('error', () => (picture.src = CONST.DEFAULT_TOKEN), { once: true })
+  picture.src = chosen || avatarOf(id)
+  picture.alt = ''
+  const label = make('strong', '')
+  label.textContent = name
+  const nameplate = make('div', 'player-name ellipsis noanimate', label)
+  nameplate.style.setProperty('--player-color', seat?.color?.css ?? 'transparent')
+  nameplate.style.setProperty('--player-border', seat?.border?.css ?? 'currentcolor')
+  const mark = make('div', 'notification-bar right', make('i', 'fa-solid fa-headset fa-fw'))
+  mark.style.color = 'white'
+  const view = make('div', 'camera-view', make('div', 'video-container', picture), mark, make('div', 'bottom', nameplate))
+  view.dataset.member = id
+  view.dataset.tooltipText = `${name}, ${FROM}`
+  view.setAttribute('role', 'figure')
+  view.setAttribute('aria-label', `${name}, ${FROM}`)
+  view.classList.toggle('speaking', speaking.has(id))
+  return view
+}
 
-/** `people` left out keeps those shown; `speaking` is the ids who speak now. */
-export function showOthers(people = shown, { speaking = new Set(), join = null } = {}) {
+const tiles = (dock) => [...dock.querySelectorAll('.camera-view[data-member]')]
+
+/** Foundry hides its dock when each of its users is popped out of it; it stays while someone is drawn here. */
+export function drawOthers() {
+  const dock = document.getElementById('camera-views')
+  if (!dock) return
+  const old = tiles(dock)
+  if (old.length === 0 && shown.length === 0) return
+  for (const view of old) view.remove()
+  dock.querySelector('.camera-container')?.append(...shown.map(tile))
+  dock.hidden = shown.length === 0 && ui.webrtc.hidden
+}
+
+/** With nobody to show, who spoke is forgotten: the next call says it afresh. */
+export function showOthers(people) {
   shown = people
-  waiting = null
-  if (people.length === 0 && !join) return void document.getElementById(ID)?.remove()
-  if (!document.getElementById('players')) return void (waiting = () => showOthers(people, { speaking, join }))
-  const list = place()
-  if (join) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = 'Join voice'
-    button.addEventListener('click', () => {
-      list.remove()
-      join()
-    })
-    return void list.replaceChildren(button)
-  }
-  const title = document.createElement('strong')
-  title.textContent = 'Also in voice'
-  const rows = people.map((p) => {
-    const row = document.createElement('div')
-    row.dataset.member = p.id
-    row.textContent = p.name
-    row.style.cssText = `padding:2px 4px;border-radius:4px;outline:2px solid ${speaking.has(p.id) ? '#4ade80' : 'transparent'}`
-    return row
-  })
-  list.replaceChildren(title, ...rows)
+  if (people.length === 0) speaking = new Set()
+  drawOthers()
+}
+
+/** `ids` is everyone who speaks now. */
+export function othersSpeaking(ids) {
+  speaking = ids
+  const dock = document.getElementById('camera-views')
+  if (dock) for (const view of tiles(dock)) view.classList.toggle('speaking', ids.has(view.dataset.member))
 }

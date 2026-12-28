@@ -14,7 +14,8 @@
 'use strict'
 
 import { VoiceCall, worldCall } from './voice-call.js'
-import { playersDrawn, showOthers } from '../views/voice-others.js'
+import { drawJoin, offerJoin, withdrawJoin } from '../views/voice-join.js'
+import { drawOthers, othersSpeaking, showOthers } from '../views/voice-others.js'
 
 const FLAGS = 'crit-fumble-core'
 const AUDIO_ONLY = 1
@@ -69,6 +70,7 @@ export function installVoiceClient() {
     async initialize() {
       this.#out = false
       showOthers([])
+      withdrawJoin()
       const audioOnly = this.settings.world.mode === AUDIO_ONLY
       this.#world = audioOnly ? await worldCall().catch(() => UNKNOWN) : null
       if (this.#world) return void (this.#stock = null)
@@ -129,7 +131,7 @@ export function installVoiceClient() {
     }
 
     #offerJoin() {
-      showOthers([], { join: () => this.master.connect() })
+      offerJoin(() => this.master.connect())
     }
 
     async #left(reason) {
@@ -177,10 +179,13 @@ export function installVoiceClient() {
       return now !== UNKNOWN && (this.#world === UNKNOWN || now?.call !== this.#world?.call)
     }
 
-    /** A user is drawn while they are in both the call and the game. */
+    /** A user is drawn while they are in both the call and the game; the others in the call are drawn after them. */
     #draw() {
-      const seats = new Set(game.users.filter((u) => u.active).map(memberOf))
-      showOthers(this.#people.filter((p) => !seats.has(p.id)))
+      const people = this.#people.map((p) => {
+        const seats = game.users.filter((u) => memberOf(u) === p.id)
+        return { ...p, seat: seats.find((u) => u.active) ?? seats[0] }
+      })
+      showOthers(people.filter((p) => !p.seat?.active))
       const now = this.getConnectedUsers().join()
       if (now === this.#drawn) return
       this.#drawn = now
@@ -195,7 +200,7 @@ export function installVoiceClient() {
         ;(this.settings.activity[id] ??= {}).speaking = speaking
         ui.webrtc?.setUserIsSpeaking(id, speaking)
       }
-      showOthers(undefined, { speaking: ids })
+      othersSpeaking(ids)
     }
 
     /** The frame has the microphone, or has none: refused by the browser, by the call, or given up. */
@@ -239,7 +244,7 @@ export function installVoiceClient() {
       this.#call?.send('sound', { deafened: muteAll, volumes })
     }
 
-    /** Foundry draws only users who are here: someone in the call from elsewhere is in the list of others. */
+    /** Foundry draws only users who are here: someone in the call from elsewhere is one of the others. */
     getConnectedUsers() {
       if (this.#stock) return this.#stock.getConnectedUsers()
       const inCall = new Set(this.#people.map((p) => p.id))
@@ -310,6 +315,7 @@ export function installVoiceClient() {
     }
   }
 
-  Hooks.on('renderPlayers', () => playersDrawn())
+  Hooks.on('renderPlayers', () => drawJoin())
+  Hooks.on('renderCameraViews', () => drawOthers())
   Hooks.on('userConnected', (_user, came) => game.webrtc?.client.userConnected?.(came))
 }

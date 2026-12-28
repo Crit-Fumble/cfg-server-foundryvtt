@@ -27,7 +27,11 @@ class StockClient {
 
 class Element {
   constructor(tag) {
-    Object.assign(this, { tag, style: {}, dataset: {}, children: [], listeners: {}, attributes: {} })
+    Object.assign(this, { tag, dataset: {}, children: [], listeners: {}, attributes: {}, classes: new Set() })
+    this.style = { setProperty: (name, value) => (this.style[name] = value) }
+    this.classList = {
+      toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)),
+    }
     if (tag === 'iframe') this.contentWindow = { postMessage: jest.fn() }
   }
   setAttribute(name, value) {
@@ -37,17 +41,31 @@ class Element {
     this.listeners[name] = listener
   }
   append(...children) {
+    for (const child of children) child.parent = this
     this.children.push(...children)
   }
-  replaceChildren(...children) {
-    this.children = children
-  }
   after(element) {
-    page.others = element
+    page.join = element
   }
   remove() {
-    if (page.others === this) page.others = null
+    if (page.join === this) page.join = null
     if (page.frame === this) page.frame = null
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this)
+  }
+}
+
+/** Foundry's dock: it is drawn afresh with its own users alone, and hidden with none of them in it. */
+class Dock extends Element {
+  constructor() {
+    super('div')
+    this.hidden = false
+    this.container = new Element('div')
+  }
+  querySelector(selector) {
+    return selector === '.camera-container' ? this.container : null
+  }
+  querySelectorAll(selector) {
+    return selector === '.camera-view[data-member]' ? this.container.children.filter((c) => c.dataset.member) : []
   }
 }
 
@@ -60,7 +78,7 @@ let listeners
 const seat = (id, member, extra = {}) => ({ id, active: true, isSelf: false, flags: member ? { 'crit-fumble-core': { coreUserId: member } } : {}, ...extra })
 
 beforeEach(() => {
-  page = { frame: null, others: null, players: new Element('aside') }
+  page = { frame: null, join: null, players: new Element('aside'), dock: new Dock() }
   listeners = []
   user = seat('me', 'm-me', { isSelf: true, broadcastActivity: jest.fn() })
   const users = [user, seat('bo', 'm-bo'), seat('cy', 'm-cy', { active: false })]
@@ -73,7 +91,7 @@ beforeEach(() => {
   window.self = window.top = window
   globalThis.document = {
     createElement: (tag) => new Element(tag),
-    getElementById: (id) => (id === 'cfg-voice-others' ? page.others : id === 'players' ? page.players : null),
+    getElementById: (id) => ({ 'cfg-voice-join': page.join, players: page.players, 'camera-views': page.dock })[id] ?? null,
     body: { append: (element) => (page.frame = element) },
   }
   foundry.utils.getRoute = (path) => `/${path}`
@@ -95,7 +113,8 @@ beforeEach(() => {
     },
   }
   Object.assign(game, { user, users, audio: { unlock: Promise.resolve() }, webrtc: null })
-  ui.webrtc = { setUserIsSpeaking: jest.fn() }
+  ui.webrtc = { setUserIsSpeaking: jest.fn(), hidden: false }
+  globalThis.CONST = { ...globalThis.CONST, DEFAULT_TOKEN: 'icons/svg/mystery-man.svg' }
   ui.notifications.warn.mockClear()
   globalThis.CONFIG = { WebRTC: { clientClass: StockClient } }
   installVoiceClient()
@@ -115,7 +134,19 @@ function make({ mode = AUDIO, voice = 'ptt' } = {}) {
   return client
 }
 
-const drawPlayers = () => Hooks.on.mock.calls.filter(([name]) => name === 'renderPlayers').at(-1)[1]()
+const drew = (hook) => Hooks.on.mock.calls.filter(([name]) => name === hook).at(-1)[1]()
+const drawPlayers = () => drew('renderPlayers')
+function drawDock({ hidden = false } = {}) {
+  page.dock = new Dock()
+  page.dock.hidden = ui.webrtc.hidden = hidden
+  drew('renderCameraViews')
+}
+/** The people drawn in the dock beside Foundry's users: who, their name, their picture, and whether they speak. */
+const others = () =>
+  page.dock.container.children.map((view) => {
+    const [video, , bottom] = view.children
+    return [view.dataset.member, bottom.children[0].children[0].textContent, video.children[0].src, view.classes.has('speaking')]
+  })
 const say = (data, from = {}) => listeners.forEach((l) => l({ source: page.frame?.contentWindow, origin: FRAME, data: { cfgVoice: 1, ...data }, ...from }))
 const orders = (type) => page.frame.contentWindow.postMessage.mock.calls.filter(([m]) => m.type === type).map(([{ cfgVoice, type: _type, ...data }]) => data)
 const warned = () => ui.notifications.warn.mock.calls.map(([line]) => line)
@@ -261,13 +292,48 @@ describe('a call in the frame', () => {
     expect([muted(), client.isAudioEnabled()]).toEqual([false, true])
   })
 
-  it('draws the seats here that are in the call, and lists the others who are in it', async () => {
+  it('draws the seats here that are in the call, and puts the others who are in it after them', async () => {
+    game.users.get('cy').avatar = 'worlds/keep/cy.webp'
     await joined()
     const people = ['m-me', 'm-bo', 'm-cy', 'm-out'].map((id) => ({ id, name: `<b>${id}</b>` }))
     say({ type: 'people', people })
     expect(client.getConnectedUsers()).toEqual(['me', 'bo'])
-    const [, ...rows] = page.others.children
-    expect(rows.map((r) => [r.dataset.member, r.textContent])).toEqual([['m-cy', '<b>m-cy</b>'], ['m-out', '<b>m-out</b>']])
+    const drawn = [
+      ['m-cy', '<b>m-cy</b>', 'worlds/keep/cy.webp', false],
+      ['m-out', '<b>m-out</b>', 'cfg-avatars/m-out.webp', false],
+    ]
+    expect(others()).toEqual(drawn)
+    drawDock()
+    expect(others()).toEqual(drawn)
+    drew('renderCameraViews')
+    expect(others()).toEqual(drawn)
+  })
+
+  it('shows the platform’s picture of someone with none in Foundry, and Foundry’s own when it does not load', async () => {
+    game.users.get('cy').avatar = CONST.DEFAULT_TOKEN
+    await joined()
+    say({ type: 'people', people: [{ id: 'm-cy', name: 'Cy' }] })
+    const [video] = page.dock.container.children[0].children
+    const [picture] = video.children
+    expect(picture.src).toBe('cfg-avatars/m-cy.webp')
+    picture.listeners.error()
+    expect(picture.src).toBe(CONST.DEFAULT_TOKEN)
+  })
+
+  it('draws a member once, who has two seats and is here on one of them', async () => {
+    game.users.push(seat('bo-gm', 'm-bo', { active: false }))
+    await joined()
+    say({ type: 'people', people: ['m-bo', 'm-out'].map((id) => ({ id, name: id })) })
+    expect(others().map(([id]) => id)).toEqual(['m-out'])
+  })
+
+  it('keeps the dock while others are in the call, and leaves it as Foundry has it once they are gone', async () => {
+    await joined()
+    say({ type: 'people', people: [{ id: 'm-out', name: 'm-out' }] })
+    drawDock({ hidden: true })
+    expect(page.dock.hidden).toBe(false)
+    say({ type: 'people', people: [] })
+    expect([others(), page.dock.hidden]).toEqual([[], true])
   })
 
   it('outlines who speaks, and leaves the player’s own outline to Foundry', async () => {
@@ -275,6 +341,31 @@ describe('a call in the frame', () => {
     say({ type: 'people', people: ['m-me', 'm-bo'].map((id) => ({ id, name: id })) })
     say({ type: 'speaking', ids: ['m-me', 'm-bo'] })
     expect(ui.webrtc.setUserIsSpeaking.mock.calls).toEqual([['bo', true]])
+  })
+
+  it('outlines the others who speak, also in a dock drawn while they do', async () => {
+    await joined()
+    const speaking = () => others().filter(([, , , speaks]) => speaks).map(([id]) => id)
+    say({ type: 'people', people: ['m-cy', 'm-out'].map((id) => ({ id, name: id })) })
+    say({ type: 'speaking', ids: ['m-out'] })
+    expect(speaking()).toEqual(['m-out'])
+    drawDock()
+    expect(speaking()).toEqual(['m-out'])
+    say({ type: 'speaking', ids: [] })
+    expect([speaking(), others().length]).toEqual([[], 2])
+  })
+
+  it('outlines nobody in a new call until it says who speaks', async () => {
+    await joined()
+    const people = [{ id: 'm-out', name: 'm-out' }]
+    say({ type: 'people', people })
+    say({ type: 'speaking', ids: ['m-out'] })
+    expect(others()[0][3]).toBe(true)
+    say({ type: 'left', reason: 'moved' })
+    await settle()
+    await joined()
+    say({ type: 'people', people })
+    expect(others().map(([id, , , speaks]) => [id, speaks])).toEqual([['m-out', false]])
   })
 
   it('sends each seat’s volume by its member, and silence for one the player blocked', async () => {
@@ -290,11 +381,11 @@ describe('a call in the frame', () => {
     await settle()
     expect(page.frame).toBeNull()
     expect(client.getConnectedUsers()).toEqual([])
-    const [button] = page.others.children
+    const button = page.join
     expect(button.tag).toBe('button')
     await client.userConnected(true)
     await client.userConnected(false)
-    expect(page.others.children).toEqual([button])
+    expect(page.join).toBe(button)
     expect(client.master.connect).not.toHaveBeenCalled()
     button.listeners.click()
     expect(client.master.connect).toHaveBeenCalled()
@@ -314,7 +405,7 @@ describe('a player who is refused', () => {
     await refused('no-access')
     await client.userConnected(true)
     expect(client.master.connect).not.toHaveBeenCalled()
-    const [button] = page.others.children
+    const button = page.join
     expect(button.tag).toBe('button')
     button.listeners.click()
     expect(client.master.connect).toHaveBeenCalledTimes(1)
@@ -322,7 +413,7 @@ describe('a player who is refused', () => {
 
   it('gets none as a guest, who has no account to join as', async () => {
     await refused('guest')
-    expect(page.others).toBeNull()
+    expect(page.join).toBeNull()
   })
 
   it('is tried again when someone comes and the world’s voice is somewhere else', async () => {
@@ -336,16 +427,17 @@ describe('a player who is refused', () => {
     const { players } = page
     page.players = null
     await refused('unavailable')
-    expect(page.others).toBeNull()
+    expect(page.join).toBeNull()
     page.players = players
     drawPlayers()
-    expect(page.others.children[0].tag).toBe('button')
+    expect(page.join.tag).toBe('button')
   })
 
   it('loses the button when voice is started again', async () => {
     await refused('no-access')
+    expect(page.join.tag).toBe('button')
     await client.initialize()
-    expect(page.others).toBeNull()
+    expect(page.join).toBeNull()
   })
 
   it('because the world’s voice moved while they joined goes on to where it is, and is told of nothing', async () => {
@@ -404,7 +496,7 @@ describe('when the platform takes the player out of the call', () => {
     await settle()
     expect(client.master.connect).not.toHaveBeenCalled()
     expect(warned()).toHaveLength(1)
-    expect(page.others.children[0].tag).toBe('button')
+    expect(page.join.tag).toBe('button')
   })
 })
 
