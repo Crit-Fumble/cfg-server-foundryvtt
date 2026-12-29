@@ -448,6 +448,58 @@ describe('a call in the frame', () => {
   })
 })
 
+describe('what /channels is told as it brings the game back from its window', () => {
+  const PAGE = 'https://channels.example'
+  /** What the page hears back, and where it is sent. */
+  const asked = (from = {}) => {
+    const source = { postMessage: jest.fn() }
+    game.webrtc = client ? { client } : null
+    say({ type: 'ask' }, { source, origin: PAGE, ...from })
+    return source.postMessage.mock.calls
+  }
+  const answers = (me, to = PAGE) => [[{ cfgVoice: 1, type: 'held', me }, to]]
+
+  beforeEach(() => {
+    client = null
+    fetch.mockImplementation(async () => answer({ version: 1, call: 'table', frame: FRAME, page: PAGE }))
+  })
+
+  it('is the call held here, with the player’s Mute and Deafen, and whether they talk with a key', async () => {
+    await joined()
+    say({ type: 'microphone', state: 'ready' })
+    expect(asked()).toEqual(answers({ muted: false, deafened: false, pushToTalk: true }))
+    client.master.canUserShareAudio.mockReturnValue(false)
+    client.settings.client.muteAll = true
+    client.settings.client.voice.mode = 'always'
+    expect(asked()).toEqual(answers({ muted: true, deafened: true, pushToTalk: false }))
+  })
+
+  it('has a player muted whose microphone the call never got', async () => {
+    await joined()
+    expect(asked()).toEqual(answers({ muted: true, deafened: false, pushToTalk: true }))
+  })
+
+  it('is no call before one is joined, once it has ended, or where Foundry has no voice', async () => {
+    expect(asked()).toEqual(answers(null))
+    make()
+    await client.initialize()
+    const connecting = client.connect()
+    expect(asked()).toEqual(answers(null))
+    say({ type: 'joined' })
+    await connecting
+    expect(asked()).not.toEqual(answers(null))
+    say({ type: 'left', reason: 'moved' })
+    await settle()
+    expect(asked()).toEqual(answers(null))
+  })
+
+  it('is never told to another site', async () => {
+    await joined()
+    expect(asked({ origin: 'https://other.example' })).toEqual(answers(null, 'https://other.example'))
+    expect(asked({ data: { type: 'ask' } })).toEqual([])
+  })
+})
+
 describe('a player who is refused', () => {
   async function refused(reason) {
     make()

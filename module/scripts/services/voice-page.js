@@ -37,6 +37,16 @@ export const tellNoDock = () => {
 /** A GM said so for this user. What a role may do by itself is not asked: Foundry's own lets no plain player speak. */
 const isBlocked = (user) => user.permissions?.BROADCAST_AUDIO === false
 
+/**
+ * /channels brings a game back into its page from a window of its own, and asks the game there about the call first, so the
+ * player stays in it as they are. `held` is what this game's client answers, or null when it holds no call. Any other site
+ * that asks is told there is none.
+ */
+export function answerPage({ source, origin, data }, { held = null, page = null } = {}) {
+  if (data?.cfgVoice !== PROTOCOL || data.type !== 'ask') return
+  source.postMessage({ cfgVoice: PROTOCOL, type: 'held', me: origin === page ? held : null }, origin)
+}
+
 export class PageVoice {
   #page
   #master

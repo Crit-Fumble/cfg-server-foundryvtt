@@ -15,7 +15,7 @@
 'use strict'
 
 import { VoiceCall, worldCall } from './voice-call.js'
-import { inChannels, PageVoice, tellNoDock } from './voice-page.js'
+import { answerPage, inChannels, PageVoice, tellNoDock } from './voice-page.js'
 import { CallPeople } from './voice-people.js'
 import { drawJoin, offerJoin, withdrawJoin } from '../views/voice-join.js'
 import { drawOthers, showOthers } from '../views/voice-others.js'
@@ -68,6 +68,17 @@ export function installVoiceClient() {
 
     get isInPage() {
       return this.#instead instanceof PageVoice
+    }
+
+    /** The call here, as /channels is told of it (answerPage). `muted` is whoever nobody could hear now, their key aside. */
+    get held() {
+      if (!this.#call || !this.#joined) return null
+      const heard = this.#microphone === true && this.master.canUserShareAudio(game.user.id)
+      return { muted: !heard, deafened: this.settings.client.muteAll === true, pushToTalk: this.isVoicePTT }
+    }
+
+    get page() {
+      return this.#world?.page ?? null
     }
 
     async initialize() {
@@ -285,6 +296,7 @@ export function installVoiceClient() {
     }
   }
 
+  window.addEventListener('message', (event) => answerPage(event, globalThis.game?.webrtc?.client))
   Hooks.on('renderPlayers', () => drawJoin())
   Hooks.on('renderCameraViews', () => drawOthers())
   Hooks.on('userConnected', (_user, came) => game.webrtc?.client.userConnected?.(came))
