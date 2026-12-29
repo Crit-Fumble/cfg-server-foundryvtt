@@ -7,6 +7,7 @@ import { jest } from '@jest/globals'
 import { installVoiceClient } from '../../scripts/services/voice-client.js'
 
 const FRAME = 'https://cfg-voice.fvtt.example'
+const OFF = 0
 const AUDIO = 1
 const AUDIO_VIDEO = 3
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -197,14 +198,19 @@ describe('no call, and no other voice in its place', () => {
     expect(warned()).toHaveLength(1)
   })
 
-  it('inside /channels, where the page around the game holds the call', async () => {
-    window.top = {}
+  it.each([
+    ['the platform fails', async () => answer('', 502)],
+    ['the platform names no page of its own', async () => inCall('table')],
+  ])('inside /channels when %s: the player is told nothing, and it is asked again when someone comes', async (_why, ask) => {
+    Object.assign(window, { top: {}, parent: { postMessage: jest.fn() } })
+    fetch.mockImplementation(ask)
     make()
     await client.initialize()
     await expect(client.connect()).resolves.toBe(false)
-    expect(client.stock).toBeNull()
-    expect(page.frame).toBeNull()
-    expect(warned()).toEqual([])
+    expect([client.stock, page.frame, warned()]).toEqual([null, null, []])
+    fetch.mockClear()
+    await client.userConnected(true)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it.each(['guest', 'no-access', 'off', 'no-call', 'something new'])('when the frame says %s, which the player is told in a line of its own', async (reason) => {
@@ -215,6 +221,56 @@ describe('no call, and no other voice in its place', () => {
     await expect(connecting).resolves.toBe(false)
     expect(page.frame).toBeNull()
     expect(warned()).toEqual([expect.stringMatching(/\.$/)])
+  })
+})
+
+describe('inside /channels', () => {
+  const PAGE = 'https://channels.example'
+  const told = () => window.parent.postMessage.mock.calls.map(([{ type, shown }, to]) => [type, shown, to]).filter(([type]) => type === 'dock')
+  /** Foundry is ready, its voice set to `mode`. */
+  const ready = (mode) => {
+    game.webrtc = { client, mode }
+    Hooks.once.mock.calls.filter(([name]) => name === 'ready').at(-1)[1]()
+  }
+
+  beforeEach(() => {
+    Object.assign(window, { top: {}, parent: { postMessage: jest.fn() } })
+  })
+
+  it('the page around the game has the call, and Foundry’s dock shows it', async () => {
+    fetch.mockImplementation(async () => answer({ version: 1, call: 'table', frame: FRAME, page: PAGE }))
+    make()
+    await client.initialize()
+    await expect(client.connect()).resolves.toBe(true)
+    expect([client.stock, page.frame, client.getConnectedUsers()]).toEqual([null, null, []])
+    ready(AUDIO)
+    expect(told()).toEqual([['dock', true, PAGE]])
+  })
+
+  it.each([
+    ['the world has no call', AUDIO, async () => answer({ version: 1, call: null, frame: null, page: PAGE })],
+    ['the world is set to video', AUDIO_VIDEO, async () => answer({ version: 1, call: 'table', frame: FRAME, page: PAGE })],
+    ['the platform cannot say', AUDIO, async () => answer('', 502)],
+  ])('the page is told that the dock does not show its call when %s', async (_why, mode, ask) => {
+    fetch.mockImplementation(ask)
+    make({ mode })
+    await client.initialize()
+    ready(mode)
+    expect(told()).toEqual([['dock', false, '*']])
+  })
+
+  it('and when voice is off in the world, where Foundry never starts its client', () => {
+    make({ mode: OFF })
+    ready(OFF)
+    expect(told()).toEqual([['dock', false, '*']])
+  })
+
+  it('nobody is told anything by a game in a tab of its own', async () => {
+    window.top = window
+    make()
+    await client.initialize()
+    ready(OFF)
+    expect(told()).toEqual([])
   })
 })
 

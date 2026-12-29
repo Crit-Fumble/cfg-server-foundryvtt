@@ -4,7 +4,8 @@
  * Foundry runs its Audio/Video through one client class. This one keeps the class Foundry (or another module) had for a
  * world with no call on the platform and for a world set to video, and otherwise puts the call in a hidden frame
  * (services/voice-call.js). Everything a player uses stays Foundry's: Configure Audio/Video, push to talk, mute, each
- * person's volume, who may speak, and the dock. Opened inside /channels, the game leaves voice to the page around it.
+ * person's volume, who may speak, and the dock. Opened inside /channels, the call is the page's around it, and Foundry's
+ * dock shows it (services/voice-page.js).
  *
  * The world's call can change while it is open, and whoever opens the game next is in the new one. So each player's page
  * asks again when someone comes, or when the platform takes the player out of the call, and moves with the table. A
@@ -14,10 +15,11 @@
 'use strict'
 
 import { VoiceCall, worldCall } from './voice-call.js'
+import { inChannels, PageVoice, tellNoDock } from './voice-page.js'
+import { CallPeople } from './voice-people.js'
 import { drawJoin, offerJoin, withdrawJoin } from '../views/voice-join.js'
-import { drawOthers, othersSpeaking, showOthers } from '../views/voice-others.js'
+import { drawOthers, showOthers } from '../views/voice-others.js'
 
-const FLAGS = 'crit-fumble-core'
 const AUDIO_ONLY = 1
 /** The platform could not say whether the world has a call. */
 const UNKNOWN = Symbol('unknown')
@@ -38,13 +40,11 @@ const LEFT = {
   ended: 'The call ended.',
 }
 
-const memberOf = (user) => user.flags?.[FLAGS]?.coreUserId ?? user.flags?.[FLAGS]?.platformUserId ?? null
-
 export function installVoiceClient() {
   const Stock = CONFIG.WebRTC.clientClass
   CONFIG.WebRTC.clientClass = class CfgVoiceClient extends foundry.av.AVClient {
-    /** Foundry's own client, when this world uses it. */
-    #stock = null
+    /** What runs voice in place of this client's own call: Foundry's own client, or the page around the game. */
+    #instead = null
     /** The world's call as this page last asked, or UNKNOWN. */
     #world = null
     #call = null
@@ -52,7 +52,7 @@ export function installVoiceClient() {
     #joined = false
     /** The world's call refused the player, or could not be asked about. */
     #out = false
-    #people = []
+    #people = new CallPeople({ master: this.master, settings: this.settings, isIn: () => this.#call !== null })
     /** Whether the frame holds the microphone; null until it says. */
     #microphone = null
     #open = false
@@ -60,11 +60,14 @@ export function installVoiceClient() {
     #following = Promise.resolve()
     /** One is waiting its turn, and answers for everyone who comes before it starts. */
     #willFollow = false
-    /** The users the dock was last drawn with. */
-    #drawn = ''
 
+    /** Foundry's own client, when this world uses it. */
     get stock() {
-      return this.#stock
+      return this.#instead instanceof Stock ? this.#instead : null
+    }
+
+    get isInPage() {
+      return this.#instead instanceof PageVoice
     }
 
     async initialize() {
@@ -73,20 +76,25 @@ export function installVoiceClient() {
       withdrawJoin()
       const audioOnly = this.settings.world.mode === AUDIO_ONLY
       this.#world = audioOnly ? await worldCall().catch(() => UNKNOWN) : null
-      if (this.#world) return void (this.#stock = null)
-      this.#stock ??= new Stock(this.master, this.settings)
-      await this.#stock.initialize()
+      if (!this.#world) this.#instead = this.stock ?? new Stock(this.master, this.settings)
+      else if (!inChannels() || !this.#world.page) this.#instead = null
+      else if (!this.isInPage) this.#instead = new PageVoice(this.master, this.settings, this.#world.page)
+      if (!this.isInPage) tellNoDock()
+      await this.#instead?.initialize()
     }
 
     async connect() {
-      if (this.#stock) return this.#stock.connect()
-      if (window.self !== window.top) return false
+      if (this.#instead) return this.#instead.connect()
+      if (inChannels()) {
+        this.#out = true
+        return false
+      }
       if (this.#world === UNKNOWN) return this.#refused('unavailable')
       this.#call?.close()
       this.#joined = false
       const call = (this.#call = new VoiceCall(this.#world.frame, {
-        people: ({ people }) => this.#setPeople(people),
-        speaking: ({ ids }) => this.#setSpeaking(new Set(ids)),
+        people: ({ people }) => this.#people.set(people),
+        speaking: ({ ids }) => this.#people.speaking(new Set(ids)),
         microphone: ({ state }) => this.#setMicrophone(state === 'ready'),
         voice: ({ on }) => this.isVoiceActivated && this.master.broadcast(on),
         sound: ({ blocked }) => blocked && game.audio.unlock.then(() => this.#call?.send('play')),
@@ -112,14 +120,14 @@ export function installVoiceClient() {
     }
 
     async disconnect() {
-      if (this.#stock) return this.#stock.disconnect()
+      if (this.#instead) return this.#instead.disconnect()
       const had = this.#call !== null
       this.#call?.close()
       this.#call = null
       this.#out = false
       this.#microphone = null
       this.#open = false
-      this.#setPeople([])
+      this.#people.set([])
       return had
     }
 
@@ -145,14 +153,10 @@ export function installVoiceClient() {
       this.#offerJoin()
     }
 
-    #setPeople(people) {
-      this.#people = people
-      this.#draw()
-    }
-
     /** A user came to the game or left it. With no call there is nobody to draw, and the way back to one stays. */
     userConnected(came) {
-      if (this.#call) this.#draw()
+      if (this.#call) this.#people.draw()
+      else this.#instead?.userConnected?.(came)
       if (came && !this.#willFollow) {
         this.#willFollow = true
         this.#following = this.#following
@@ -166,7 +170,7 @@ export function installVoiceClient() {
     }
 
     async #follow() {
-      if (!(this.#call || this.#stock || this.#out) || this.settings.world.mode !== AUDIO_ONLY) return
+      if (!(this.#call || this.stock || this.#out) || this.settings.world.mode !== AUDIO_ONLY) return
       if (!(await this.#moved())) return
       await this.master.connect()
       // Foundry answers with the join under way when there is one, which may be the old call's.
@@ -177,30 +181,6 @@ export function installVoiceClient() {
     async #moved() {
       const now = await worldCall().catch(() => UNKNOWN)
       return now !== UNKNOWN && (this.#world === UNKNOWN || now?.call !== this.#world?.call)
-    }
-
-    /** A user is drawn while they are in both the call and the game; the others in the call are drawn after them. */
-    #draw() {
-      const people = this.#people.map((p) => {
-        const seats = game.users.filter((u) => memberOf(u) === p.id)
-        return { ...p, seat: seats.find((u) => u.active) ?? seats[0] }
-      })
-      showOthers(people.filter((p) => !p.seat?.active))
-      const now = this.getConnectedUsers().join()
-      if (now === this.#drawn) return
-      this.#drawn = now
-      this.master.render()
-    }
-
-    /** Who speaks, as the call hears it. The player's own outline stays Foundry's, which follows their key. */
-    #setSpeaking(ids) {
-      for (const id of this.getConnectedUsers()) {
-        if (id === game.user.id) continue
-        const speaking = ids.has(memberOf(game.users.get(id)))
-        ;(this.settings.activity[id] ??= {}).speaking = speaking
-        ui.webrtc?.setUserIsSpeaking(id, speaking)
-      }
-      othersSpeaking(ids)
     }
 
     /** The frame has the microphone, or has none: refused by the browser, by the call, or given up. */
@@ -234,70 +214,60 @@ export function installVoiceClient() {
     }
 
     #sendSound() {
-      const { muteAll, users } = this.settings.client
-      const volumes = {}
-      for (const user of game.users) {
-        const member = memberOf(user)
-        const own = users[user.id]
-        if (member && own) volumes[member] = own.blocked ? 0 : (own.volume ?? 1)
-      }
-      this.#call?.send('sound', { deafened: muteAll, volumes })
+      this.#call?.send('sound', { deafened: this.settings.client.muteAll, volumes: this.#people.volumes() })
     }
 
-    /** Foundry draws only users who are here: someone in the call from elsewhere is one of the others. */
     getConnectedUsers() {
-      if (this.#stock) return this.#stock.getConnectedUsers()
-      const inCall = new Set(this.#people.map((p) => p.id))
-      return game.users.filter((u) => u.active && (u.isSelf ? this.#call !== null : inCall.has(memberOf(u)))).map((u) => u.id)
+      return this.#instead ? this.#instead.getConnectedUsers() : this.#people.users()
     }
 
     getMediaStreamForUser(userId) {
-      return this.#stock?.getMediaStreamForUser(userId) ?? null
+      return this.#instead?.getMediaStreamForUser(userId) ?? null
     }
 
     getLevelsStreamForUser(userId) {
-      return this.#stock?.getLevelsStreamForUser(userId) ?? null
+      return this.#instead?.getLevelsStreamForUser(userId) ?? null
     }
 
     isAudioEnabled() {
-      return this.#stock ? this.#stock.isAudioEnabled() : this.#microphone === true
+      return this.#instead ? this.#instead.isAudioEnabled() : this.#microphone === true
     }
 
     isVideoEnabled() {
-      return this.#stock ? this.#stock.isVideoEnabled() : false
+      return this.#instead ? this.#instead.isVideoEnabled() : false
     }
 
     toggleAudio(enable) {
-      if (this.#stock) return this.#stock.toggleAudio(enable)
+      if (this.#instead) return this.#instead.toggleAudio(enable)
       if (!this.isVoicePTT) this.toggleBroadcast(enable)
     }
 
     toggleBroadcast(broadcast) {
-      if (this.#stock) return this.#stock.toggleBroadcast(broadcast)
+      if (this.#instead) return this.#instead.toggleBroadcast(broadcast)
       this.#open = !!broadcast
       this.#sendMicrophone()
     }
 
     toggleVideo(enable) {
-      return this.#stock?.toggleVideo(enable)
+      return this.#instead?.toggleVideo(enable)
     }
 
     async setUserVideo(userId, videoElement) {
-      return this.#stock?.setUserVideo(userId, videoElement)
+      return this.#instead?.setUserVideo(userId, videoElement)
     }
 
     async getAudioSources() {
-      if (this.#stock) return this.#stock.getAudioSources()
+      if (this.#instead) return this.#instead.getAudioSources()
       return this.#call ? (await this.#call.devices()).microphones : super.getAudioSources()
     }
 
     async getAudioSinks() {
-      if (this.#stock) return this.#stock.getAudioSinks()
+      if (this.#instead) return this.#instead.getAudioSinks()
       return this.#call ? (await this.#call.devices()).speakers : super.getAudioSinks()
     }
 
     onSettingsChanged(changed) {
-      if (this.#stock) return this.#stock.onSettingsChanged(changed)
+      if (this.#instead) return this.#instead.onSettingsChanged(changed)
       if (!this.#call) return
       const keys = Object.keys(foundry.utils.flattenObject(changed))
       if (keys.some((k) => k === 'client.audioSrc' || k === 'client.audioSink')) this.#sendDevices()
@@ -310,7 +280,7 @@ export function installVoiceClient() {
 
     /** Foundry calls this when the GM changes whether the player may speak. */
     async updateLocalStream() {
-      if (this.#stock) return this.#stock.updateLocalStream()
+      if (this.#instead) return this.#instead.updateLocalStream()
       this.#restartVoice()
     }
   }
@@ -318,4 +288,8 @@ export function installVoiceClient() {
   Hooks.on('renderPlayers', () => drawJoin())
   Hooks.on('renderCameraViews', () => drawOthers())
   Hooks.on('userConnected', (_user, came) => game.webrtc?.client.userConnected?.(came))
+  // With voice off in the world, Foundry never starts its client.
+  Hooks.once('ready', () => {
+    if (!game.webrtc?.mode) tellNoDock()
+  })
 }

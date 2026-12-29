@@ -17,18 +17,19 @@ const JOIN_MS = 20_000
 const DEVICES_MS = 5_000
 
 /**
- * The running world's call on the platform, `{ call, frame }`: a name that tells one call from another, and the frame's
- * origin. Null when it has none: a server with no platform around it (404), and an answer of a version this module does
- * not know, have none. Throws when the platform could not say, so a player is not quietly put on another voice than the
- * rest of the table.
+ * The running world's call: a name that tells one call from another (`call`), the frame's origin, and that of /channels
+ * (`page`), or null from a platform that names none. Null when the world has no call: on a server with no platform around it
+ * (404), and for an answer of a version this module does not know. Throws when the platform could not say, so a player is
+ * not quietly put on another voice than the rest of the table.
  */
 export async function worldCall() {
   // scan-ok fetch-url: a constant path under this page's own route prefix, so always this server's own origin.
   const res = await fetch(foundry.utils.getRoute(ASK_ROUTE), { cache: 'no-store', credentials: 'same-origin' })
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`${ASK_ROUTE} answered ${res.status}`)
-  const { version, call, frame } = (await res.json()) ?? {}
-  return version === VERSION && typeof call === 'string' && typeof frame === 'string' ? { call, frame } : null
+  const { version, call, frame, page } = (await res.json()) ?? {}
+  const known = version === VERSION && typeof call === 'string' && typeof frame === 'string'
+  return known ? { call, frame, page: typeof page === 'string' ? page : null } : null
 }
 
 export class VoiceCall {
