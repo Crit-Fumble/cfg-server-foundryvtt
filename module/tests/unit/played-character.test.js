@@ -9,9 +9,19 @@ const oda = { id: 'a1', name: 'Oda', type: 'character', labels: {}, system: { hp
 const sword = { id: 'i1', parent: oda }
 const hooks = {}
 let sent
+let zipping = 0
 let tabs = 0
 
-const was = { game: globalThis.game, fetch: globalThis.fetch, on: Hooks.on }
+const was = { game: globalThis.game, fetch: globalThis.fetch, on: Hooks.on, CompressionStream: globalThis.CompressionStream }
+/** Counted, because a zip runs outside the fake clock and takes as long as the machine needs. */
+class CountedZip extends was.CompressionStream {
+  constructor(format) {
+    super(format)
+    zipping++
+  }
+}
+/** Turns of the event loop with nothing being zipped, after which what followed the zip has run too. */
+const QUIET_TURNS = 40
 
 /** A tab of its own: the lock of the one before is never given back. */
 const play = (user) => {
@@ -25,20 +35,26 @@ const play = (user) => {
 /** Lets `ms` pass, and the reading, zipping and sending after it end. */
 const wait = async (ms) => {
   await jest.advanceTimersByTimeAsync(ms)
-  for (let i = 0; i < 40; i++) {
+  for (let quiet = 0; quiet < QUIET_TURNS; ) {
     await new Promise((done) => setImmediate(done))
-    await jest.advanceTimersByTimeAsync(5)
+    if (zipping > 0) quiet = 0
+    else {
+      quiet++
+      await jest.advanceTimersByTimeAsync(5)
+    }
   }
 }
 const answer = (status) =>
   jest.fn(async (url, init) => {
     sent.push({ url, init, body: JSON.parse(gunzipSync(Buffer.from(await init.body.arrayBuffer())).toString()) })
+    zipping--
     return { ok: status < 400, status }
   })
 
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] })
   sent = []
+  globalThis.CompressionStream = CountedZip
   for (const name of Object.keys(hooks)) delete hooks[name]
   Hooks.on = (name, handler) => (hooks[name] = handler)
   foundry.abstract = { Document: class {} }
@@ -50,6 +66,7 @@ afterEach(() => {
   jest.useRealTimers()
   globalThis.game = was.game
   globalThis.fetch = was.fetch
+  globalThis.CompressionStream = was.CompressionStream
   Hooks.on = was.on
 })
 
