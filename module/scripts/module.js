@@ -19,6 +19,9 @@
  *   - In a GM's tab, removal of the credentials older versions stored
  *   - Notes about the player's platform character from this session's launch (views/character-notes.js)
  *   - The level of each folder and journal category, which a GM chooses: World, Party or Campaign (views/levels.js)
+ *   - In a player's tab, what the page shows of the one character they play goes to this server's own `cfg-character.json`,
+ *     which the platform keeps on that player's own sheet: once at `ready`, then after a change
+ *     (services/played-character.js). It is the one thing here that sends any of a world's content
  *   - On a world with a call on the platform, Foundry's own voice on that call: the microphone and the member's
  *     pass are in a hidden frame on the platform's own host, which this page only sends orders (services/voice-client.js)
  *   - In a guest's tab, a player with a platform picture is drawn by their character (services/avatars.js)
@@ -36,6 +39,7 @@ import { drawCharactersForGuests } from './services/avatars.js'
 import { installFileSources } from './services/cfg-files.js'
 import { filePickerClass } from './services/file-picker.js'
 import { registerLaunchStamp } from './services/launch-stamp.js'
+import { sendPlayedCharacter } from './services/played-character.js'
 import { tabTurn } from './services/tab-lock.js'
 import { installVoiceClient } from './services/voice-client.js'
 import { mountLoadingOverlay, unmountLoadingOverlay } from './views/loading-overlay.js'
@@ -160,6 +164,7 @@ Hooks.once('ready', async () => {
   }
 
   startGmBeacon()
+  sendPlayedCharacter()
   showCharacterNotes(MODULE_ID)
   showLaunchNotice(MODULE_ID)
 

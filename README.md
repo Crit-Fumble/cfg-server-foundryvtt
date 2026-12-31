@@ -12,10 +12,10 @@ The platform's Foundry module lives here too — **CFG Server Manager**, module 
 `crit-fumble-core` (the id MUST stay: Foundry worlds store
 their enable flag in `core.moduleConfiguration` keyed by id, so changing it
 orphans every world's setting). It carries a GM-presence beacon (the service-GM's
-runtime player provisioning is `agent/driver.mjs`) and shows each player the notes the
-platform's launch left about their character, and a member's page holds no platform
-credential (cs#543; it does not sync world documents) —
-for worlds Crit-Fumble hosts. Connecting a world you host yourself is not
+runtime player provisioning is `agent/driver.mjs`), shows each player the notes the
+platform's launch left about their character, and sends the platform what a player's page
+shows of the one character they play, for that player's own sheet there. A member's page
+holds no platform credential (cs#543; it syncs no world documents) — for worlds Crit-Fumble hosts. Connecting a world you host yourself is not
 supported.
 
 **Delivery channel:** each `v*` release of this repo attaches `module.json` +
