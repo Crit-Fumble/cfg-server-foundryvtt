@@ -125,7 +125,7 @@
 # entrypoint + bash supervisor stays PID 1 — load-bearing: a clean SIGTERM is the
 # only thing that unlocks the world's LevelDB on shutdown.
 
-FROM felddy/foundryvtt@sha256:e3bc0f6e4b23ab0c1fac4926441b85afd3834268ec62dc643435241891d44cb8
+FROM felddy/foundryvtt@sha256:c19fb7bfce309a4fc3dc7e652b6303df56eca85fb59f2245038804b20eedf9e6
 
 # static ffmpeg 9.0.1 (mwader/static-ffmpeg:9.0.1, manifest-list digest) — see
 # the header. Declared verbatim in felddy-contract-rules/declared.mjs STATIC_FFMPEG.
