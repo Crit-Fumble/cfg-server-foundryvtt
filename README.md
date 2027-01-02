@@ -14,7 +14,7 @@ their enable flag in `core.moduleConfiguration` keyed by id, so changing it
 orphans every world's setting). It carries a GM-presence beacon (the service-GM's
 runtime player provisioning is `agent/driver.mjs`), shows each player the notes the
 platform's launch left about their character, and sends the platform what a player's page
-shows of the one character they play, for that player's own sheet there. A member's page
+shows of the one character they play, and the name of the scene they have open, for that player's own sheet there. A member's page
 holds no platform credential (cs#543; it syncs no world documents) — for worlds Crit-Fumble hosts. Connecting a world you host yourself is not
 supported.
 

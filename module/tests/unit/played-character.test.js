@@ -27,6 +27,7 @@ const QUIET_TURNS = 40
 const play = (user) => {
   globalThis.game = {
     world: { id: 'marsh' },
+    scenes: { viewed: { name: 'The Lair of the Vampire', navName: 'The Mill' } },
     socket: { connected: true, on: (name, handler) => (hooks[`socket ${name}`] = handler) },
     user: { id: `fu${++tabs}`, isGM: false, flags: MEMBER, character: oda, ...user },
   }
@@ -77,7 +78,7 @@ it('sends the character its player plays, once, to this server', async () => {
   expect(sent[0]).toMatchObject({
     url: '/cfg-character.json',
     init: { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/gzip' } },
-    body: { version: 1, world: 'marsh', actor: { _id: 'a1', name: 'Oda', system: { hp: { value: 9 } }, items: [] } },
+    body: { version: 1, world: 'marsh', scene: 'The Mill', actor: { _id: 'a1', name: 'Oda', system: { hp: { value: 9 } }, items: [] } },
   })
   await wait(EVERY_MS * 4)
   expect(sent).toHaveLength(1)
@@ -117,6 +118,31 @@ it('sends many changes together, at most every 30 seconds', async () => {
   expect(sent).toHaveLength(1)
   await wait(EVERY_MS)
   expect(sent.map((s) => s.body.actor.system.hp.value)).toEqual([9, 1])
+})
+
+it('sends the scene the player goes to, and its new name, and nothing for another scene or the same one drawn again', async () => {
+  play()
+  await wait(SETTLE_MS)
+  hooks.canvasReady()
+  hooks.updateScene({ name: 'Elsewhere' }, { name: 'Elsewhere' })
+  await wait(EVERY_MS)
+  expect(sent).toHaveLength(1)
+  game.scenes.viewed = { name: 'The Gate', navName: '' }
+  hooks.canvasReady()
+  await wait(EVERY_MS)
+  game.scenes.viewed.name = 'The Old Gate'
+  hooks.updateScene(game.scenes.viewed, { name: 'The Old Gate' })
+  await wait(EVERY_MS)
+  // A scene alone never has the character read again.
+  oda.system = { hp: { value: 2 } }
+  game.scenes.viewed = null
+  hooks.canvasReady()
+  await wait(EVERY_MS)
+  expect(sent.map((s) => s.body.scene)).toEqual(['The Mill', 'The Gate', 'The Old Gate', null])
+  expect(sent.map((s) => s.body.actor.system.hp.value)).toEqual([9, 9, 9, 9])
+  hooks.updateActor(oda)
+  await wait(EVERY_MS)
+  expect(sent[4].body).toMatchObject({ scene: null, actor: { system: { hp: { value: 2 } } } })
 })
 
 it('sends nothing for a change that leaves the character the same', async () => {

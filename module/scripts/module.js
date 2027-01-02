@@ -19,8 +19,9 @@
  *   - In a GM's tab, removal of the credentials older versions stored
  *   - Notes about the player's platform character from this session's launch (views/character-notes.js)
  *   - The level of each folder and journal category, which a GM chooses: World, Party or Campaign (views/levels.js)
- *   - In a player's tab, what the page shows of the one character they play goes to this server's own `cfg-character.json`,
- *     which the platform keeps on that player's own sheet: once at `ready`, then after a change
+ *   - In a player's tab, what the page shows of the one character they play, and the name of the scene they see, go to
+ *     this server's own `cfg-character.json`, which the platform keeps on that player's own sheet: once at `ready`, then
+ *     after a change
  *     (services/played-character.js). It is the one thing here that sends any of a world's content
  *   - On a world with a call on the platform, Foundry's own voice on that call: the microphone and the member's
  *     pass are in a hidden frame on the platform's own host, which this page only sends orders (services/voice-client.js)
